@@ -46,7 +46,9 @@ Installiere nicht nach `C:\Programme`, sonst weicht die App auf `%APPDATA%` aus.
   - eigenes Design in Weinrot und Gold
   - alle acht Zauberschulen der Lore (Hogwarts, Beauxbatons, Durmstrang, Ilvermorny, Castelobruxo, Mahoutokoro, Uagadou, Koldovstoretz) und wichtige Orte wie das Zaubereiministerium, die Winkelgasse, Hogsmeade, Askaban und MACUSA; geheime Orte sind als Vermutung markiert
   - Fraktionen (Ministerium, Orden des Phönix, Todesser, Grindelwalds Anhänger …) und Zeitalter von der Gründung von Hogwarts (990) bis 2017, mit gregorianischem Kalender ab dem 1. September 1991
-  - zu jeder Schule ein **schematischer Grundriss** im Housing (Hogwarts mit Ländereien, Kerkern, Erdgeschoss, oberen Stockwerken und Türmen). Die Pläne sind eigene Entwürfe nach den Beschreibungen in den Büchern – keine offiziellen Karten. Ein eigenes Bild kannst du im Housing über *🖼 Bild als Vorlage* unterlegen.
+  - **Einzugsgebiete:** Die Länder sind in der Farbe der Schule eingefärbt, die ihre Schüler von dort einlädt (z. B. Großbritannien und Irland → Hogwarts, ganz Afrika → Uagadou). Was der Kanon offenlässt, ist gestrichelt und als „angenommen“ markiert. Legende unten links (anklicken springt zur Schule), Länder zeigen beim Darüberfahren ihre Schule; abschaltbar unter *Anzeige*.
+  - zu jeder Schule eine **gezeichnete Karte im Stil einer Spiel-Karte** im Housing: Hogwarts mit Ländereien, Kerkern, Erdgeschoss, oberen Stockwerken und Türmen, die übrigen Schulen mit je einer Karte. Böden, Möbel, Wasser, Wald und Türme sind eingezeichnet; die Räume sind unsichtbare Zonen, die beim Darüberfahren golden aufleuchten und beim Anklicken ihre Beschreibung zeigen. Alles eigene Entwürfe nach den Beschreibungen in den Büchern – keine offiziellen Karten. Die Bilder entstehen mit `node tools/schoolmaps.js`.
+  - **Kartenansicht** gibt es auch für eigene Grundrisse: Bild hochladen und in den Deck-Einstellungen *Kartenansicht* anhaken.
   - **Doppelklick** auf eine Schule am Globus (oder der Knopf *🏰 Grundriss ansehen* rechts) öffnet ihren Grundriss.
   - Wie bei Star Wars ist der Kanon schreibgeschützt; *Kopieren* erzeugt deine eigene Kampagne. ChatGPT setzt Orte dort mit `lat`/`lon` (Erdkoordinaten).
 - **＋ Welt** legt eine eigene Welt an:
@@ -55,6 +57,7 @@ Installiere nicht nach `C:\Programme`, sonst weicht die App auf `%APPDATA%` aus.
   - **Erde:** drehbarer 3D-Globus mit echten Kontinenten, für Rollenspiele auf unserer Welt
 - Das Design passt sich automatisch an den Welttyp an.
 - **Kartenbild:** Unter *Einstellungen → Aktuelle Welt → Kartenbild* kannst du für eigene Welten ein Bild hochladen (z. B. einen gezeichneten Kontinent). Es liegt unter Grenzen, Orten und Routen; Deckkraft, Größe und Lage sind einstellbar. Transparente PNGs bleiben transparent. Das Bild wird verkleinert (max. 4096 px) in der Welt-Datei gespeichert.
+- **Zeitlinie löschen** entfernt alles, was dazugehört: Story, Charaktere, Notizen, Housing, den Chatverlauf, alle Bilder, die nur diese Zeitlinie benutzt (Bilder, die noch woanders vorkommen, bleiben), und die Einzelrechte der Benutzer für diese Zeitlinie.
 - **Welt löschen:** über ⚙ in der Kopfzeile → *Welt löschen* oder unten in den Welt-Einstellungen (nur Admins, löscht auch alle Zeitlinien der Welt).
 
 ### Galaxie-Atlas (Star Wars)

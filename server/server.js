@@ -267,7 +267,8 @@ function placeInfo(tl, o, year, lang, snap) {
     controlledBy: fac ? fac.name : (o.atlas ? undefined : null), description: o.desc || '', biome: o.biome ? I18N.t('biomes.' + o.biome) : null,
     facts: o.facts || {},
     ...(isGlobeTl(tl) ? lonLatOf(o) : {}),
-    floorPlan: ((tl.housing || []).find(h => h && h.place === o.id) || {}).name || undefined
+    floorPlan: ((tl.housing || []).find(h => h && h.place === o.id) || {}).name || undefined,
+    studentsFrom: tl.world === 'wizarding' && WZ.catchments ? ((WZ.catchments(lang).find(c => c.school === o.id) || {}).note || undefined) : undefined
   };
 }
 // Galaxie-Atlas: weitere offizielle Systeme, die nicht in der Zeitlinie stehen
@@ -573,6 +574,28 @@ function charText(t, c, lang) {
 }
 // Bilder für Charaktere: Download (URL) oder Base64 -> Datei in DATA_DIR/images, ausgeliefert unter /images/<datei>
 const IMG_DIR = path.join(DATA_DIR, 'images');
+// Nach dem Löschen einer Zeitlinie/Welt alles entfernen, was nur zu ihr gehörte:
+// Chatverlauf, Bilder (Orte, Charaktere, Grundrisse, Weltbild …), die keine andere Datei mehr nutzt, und Einzelrechte der Benutzer.
+// Notizen, Story, Charaktere, Housing usw. stehen in der Datei selbst und sind damit schon weg.
+const IMG_REF_RE = /images\/([A-Za-z0-9_-]+\.(?:jpg|png|webp|gif))/g;
+function purgeAfterDelete(dir, raw) {
+  const out = { chat: false, images: 0 };
+  let j = null; try { j = JSON.parse(raw); } catch { }
+  if (dir === 'timelines' && j && j.id) {
+    try { const f = chatFile({ id: j.id }); if (fs.existsSync(f)) { fs.rmSync(f, { force: true }); out.chat = true; } } catch { }
+    try { const d = loadUsers(); let ch = false; for (const u of d.users || []) if (u.perms && u.perms.timelines && u.perms.timelines[j.id] != null) { delete u.perms.timelines[j.id]; ch = true; } if (d.guest && d.guest.timelines && d.guest.timelines[j.id] != null) { delete d.guest.timelines[j.id]; ch = true; } if (ch) saveUsers(d); } catch { }
+  }
+  const mine = new Set([...String(raw).matchAll(IMG_REF_RE)].map(m => m[1]));
+  if (mine.size) {
+    for (const d of DIRS) for (const f of fs.readdirSync(path.join(DATA_DIR, d)).filter(f => f.toLowerCase().endsWith('.json'))) {
+      let txt; try { txt = fs.readFileSync(path.join(DATA_DIR, d, f), 'utf8'); } catch { continue; }
+      for (const m of txt.matchAll(IMG_REF_RE)) mine.delete(m[1]);
+      if (!mine.size) break;
+    }
+    for (const name of mine) { try { fs.rmSync(path.join(IMG_DIR, name), { force: true }); out.images++; } catch { } }
+  }
+  return out;
+}
 // ---------------------------------------------------------------- Chatverlauf pro Zeitlinie (eigene Datei, damit die Zeitlinie klein bleibt)
 // data/chatlogs/<timeline-id>.json = { timeline, updated, messages: [{ id, role: 'user'|'assistant', text, at }] }
 const CHAT_DIR = path.join(DATA_DIR, 'chatlogs'), CHAT_MAX_BYTES = 30 * 1024 * 1024, CHAT_MAX_CALL = 400000;
@@ -939,7 +962,7 @@ async function apiWrite(req, res, url, parts) {
         const h = getH(); let d = b.deckId ? h.decks.find(x => x.id === b.deckId) : (b.deck ? h.decks.find(x => x.id === b.deck || x.name.toLowerCase() === String(b.deck).toLowerCase()) : null);
         const created = !d;
         if (!d) { if (h.decks.length >= H.LIMITS.decks) return send(res, 413, { error: 'zu viele Decks' }); d = H.newDeck({ name: b.newName || b.deck || 'Deck ' + (h.decks.length + 1), cols: b.cols, rows: b.rows, unit: b.unit }); h.decks.push(d); }
-        else H.applyDeck(d, { name: b.newName, cols: b.cols, rows: b.rows, unit: b.unit, imageOpacity: b.imageOpacity });
+        else H.applyDeck(d, { name: b.newName, cols: b.cols, rows: b.rows, unit: b.unit, imageOpacity: b.imageOpacity, style: b.style });
         if (created && b.imageOpacity != null) H.applyDeck(d, { imageOpacity: b.imageOpacity });
         h.updated = now; saveTimeline(t); return send(res, created ? 201 : 200, { ok: true, created, deck: { id: d.id, name: d.name, cols: d.cols, rows: d.rows } });
       }
@@ -1516,7 +1539,7 @@ const MCP_TOOLS = [
     inputSchema: S({ timeline: TL, name: str('Name (Schlüssel), z.B. "Ebon Talon"'), newName: str('neuer Name'), kind: { type: 'string', enum: HOUSING.KINDS, description: 'ship = Raumschiff, house = Haus, base, station, vehicle, school = Schule/Burg, other' }, description: str('Beschreibung'), owners: { type: 'array', items: { type: 'string' }, description: 'Namen der Besitzer (Charaktere)' }, place: str('Ort, an dem es sich befindet (leer = keiner)') }, ['timeline', 'name']),
     run: a => internalCall('POST', '/api/v1/housing', {}, a) },
   { name: 'upsert_deck', title: 'Deck/Etage anlegen/ändern', description: 'Deck bzw. Etage anlegen oder ändern: Name, Rastergröße (cols × rows Felder), Maßeinheit (z.B. "1 m"), Deckkraft des Grundriss-Bildes.',
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Name oder id des Decks (neu, falls nicht vorhanden)'), newName: str('neuer Name'), cols: { type: 'number', description: 'Breite in Feldern (4–200)' }, rows: { type: 'number', description: 'Höhe in Feldern (4–200)' }, unit: str('z.B. "1 m" oder "1,5 m"'), imageOpacity: { type: 'number', description: '0–1' } }, ['timeline', 'housing', 'deck']),
+    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Name oder id des Decks (neu, falls nicht vorhanden)'), newName: str('neuer Name'), cols: { type: 'number', description: 'Breite in Feldern (4–200)' }, rows: { type: 'number', description: 'Höhe in Feldern (4–200)' }, unit: str('z.B. "1 m" oder "1,5 m"'), style: { type: 'string', enum: ['map', 'plan'], description: 'map = Bild voll, Räume als unsichtbare Zonen (Spielkarten-Ansicht); plan = Räume farbig über dem Bild' }, imageOpacity: { type: 'number', description: '0–1' } }, ['timeline', 'housing', 'deck']),
     run: a => internalCall('POST', '/api/v1/housing/deck', {}, a) },
   { name: 'set_deck_image', title: 'Grundriss-Bild setzen', description: 'Setzt ein Bild als Grundriss-Vorlage unter das Raster eines Decks. Typischer Ablauf: per Websuche einen passenden Grundriss/Deckplan finden (z.B. „<Schiffsklasse> deck plan“), dann hier die URL übergeben – am besten den direkten Bildlink; bei einer Webseiten-URL (z.B. Wiki-Dateiseite) nimmt der Server das Haupt- bzw. Vorschaubild. Danach Räume mit upsert_room als Flächen oder Markierungen (pin) passend zum Bild eintragen (öffentliche URL oder Base64; PNG/JPEG/WebP/GIF, max. 10 MB). Das Raster wird ans Seitenverhältnis angepasst (fitGrid=false verhindert das). Darauf lassen sich Räume als Flächen oder Markierungen (pin) einzeichnen. clear=true entfernt das Bild.',
     inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), url: str('öffentliche https-URL'), data: str('alternativ Base64/data:-URL'), fitGrid: { type: 'boolean' }, imageOpacity: { type: 'number' }, clear: { type: 'boolean' } }, ['timeline', 'housing']),
@@ -1716,7 +1739,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (req.method === 'DELETE') {
         if (existing != null && !adminOk(meta(existing))) return send(res, 403, { error: 'Löschen nur für Admins / admins only' });
-        if (existing != null) { fs.unlinkSync(p); if (dir === 'timelines') { try { const id = JSON.parse(existing).id; if (id) fs.rmSync(chatFile({ id }), { force: true }); } catch { } } } return send(res, 200, { ok: true });
+        if (existing != null) { fs.unlinkSync(p); purgeAfterDelete(dir, existing); } return send(res, 200, { ok: true });
       }
       return send(res, 405, { error: 'method not allowed' });
     }

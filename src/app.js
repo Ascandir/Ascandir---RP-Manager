@@ -38,7 +38,7 @@
     lang: (navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en',
     theme: 'auto', mapStyle: 'atlas', autoUpdate: true, terrStyle: 'borders', activeWorld: 'starwars', activeTl: {}, years: {},
     types: Object.assign({ sun: true, planet: true, moon: true, station: true, capital: true, city: true, village: true, fortress: true, landmark: true }, oldSet.types || {}),
-    opts: Object.assign({ influence: true, conflicts: true, regions: true, grid: false, names: true, routes: true, sectors: true, atlas: true }, oldSet.opts || {}),
+    opts: Object.assign({ influence: true, conflicts: true, catchments: true, regions: true, grid: false, names: true, routes: true, sectors: true, atlas: true }, oldSet.opts || {}),
     hiddenFactions: oldSet.hiddenFactions || [],
     planner: { stops: ['', ''], cls: 1, stay: 0, mode: 'horse', km: 1 }
   }, loadJSON(STORE_SET, {}));
@@ -318,6 +318,8 @@
     const th = settings.theme === 'auto' ? (state.world.theme || (state.world.type === 'fantasy' ? 'fantasy' : 'scifi')) : settings.theme;
     document.body.dataset.theme = th;
     document.body.classList.toggle('is-sw', isSW());
+    document.body.classList.toggle('is-globe', isGlobe());
+    document.body.classList.toggle('is-wz', !!catchList());
     state.theme = th;
   }
 
@@ -531,7 +533,7 @@
     if (!W || !state.tl) return;
     const lowRes = performance.now() < interactUntil;
     const v = state.view;
-    const key = [v.cx, v.cy, v.z, W, H, DPR, state.year, dataVersion, state.tl.id, state.world.id, state.theme, state.selected, lowRes,
+    const key = [v.cx, v.cy, v.z, W, H, DPR, state.year, state.catchHover, dataVersion, state.tl.id, state.world.id, state.theme, state.selected, lowRes,
       JSON.stringify(settings.opts), JSON.stringify(settings.types), settings.terrStyle, settings.mapStyle, worldImgVer, [...state.hiddenFactions].join(','), window.I18N.lang].join('|');
     if (key !== baseKey) {
       rebuildTree(); computePositions();
@@ -777,18 +779,17 @@
     for (let la = -75; la <= 75; la += 15) { const pts = []; for (let lo = -180; lo <= 180; lo += 3) pts.push([lo, la]); line(pts); }
     // Land: Punkte hinter dem Horizont werden auf den Rand geschoben, damit Flächen geschlossen bleiben
     if (EARTH) {
-      const land = new Path2D();
-      for (const ring of EARTH.land) {
-        let front = false; const pts = [];
-        for (let i = 0; i < ring.length; i += 2) {
-          const q = proj(ring[i], ring[i + 1]);
-          if (q.back) { const dx = q.x - cx, dy = q.y - cy, d = Math.hypot(dx, dy) || 1; pts.push(cx + dx / d * R, cy + dy / d * R); } else { front = true; pts.push(q.x, q.y); }
-        }
-        if (!front) continue;
-        land.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) land.lineTo(pts[i], pts[i + 1]); land.closePath();
-      }
+      const land = new Path2D(), coast = new Path2D();
+      projRings(EARTH.land, proj, land, cx, cy, R, coast);
       c.fillStyle = wiz ? '#c9b383' : '#7d9a6a'; c.fill(land, 'evenodd');
-      c.strokeStyle = wiz ? 'rgba(80,58,30,0.9)' : 'rgba(30,50,30,0.8)'; c.lineWidth = 0.8; c.stroke(land);
+      if (settings.opts.catchments !== false) for (const ca of catchList() || []) {
+        const path = new Path2D(), edge = new Path2D();
+        for (const id of ca.countries) { const ct = EARTH.countries && EARTH.countries[id]; if (ct) projRings(ct.r, proj, path, cx, cy, R, edge); }
+        const hot = state.catchHover === ca.school;
+        c.globalAlpha = hot ? 0.75 : 0.5; c.fillStyle = ca.color; c.fill(path, 'evenodd');
+        c.globalAlpha = 1; c.strokeStyle = ca.color; c.lineWidth = hot ? 2 : 1; c.setLineDash(ca.assumed ? [4, 3] : []); c.stroke(edge); c.setLineDash([]);
+      }
+      c.strokeStyle = wiz ? 'rgba(80,58,30,0.9)' : 'rgba(30,50,30,0.8)'; c.lineWidth = 0.8; c.stroke(coast);
       c.strokeStyle = wiz ? 'rgba(110,80,45,0.55)' : 'rgba(40,60,40,0.5)'; c.lineWidth = 0.6; c.setLineDash([3, 3]);
       for (const b of EARTH.borders) { const pts = []; for (let i = 0; i < b.length; i += 2) pts.push([b[i], b[i + 1]]); line(pts); }
       c.setLineDash([]);
@@ -799,6 +800,44 @@
     c.fillStyle = shade; c.fillRect(cx - R, cy - R, R * 2, R * 2);
     c.restore();
     c.strokeStyle = wiz ? 'rgba(243,210,122,0.7)' : 'rgba(160,200,255,0.6)'; c.lineWidth = 1.2; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
+  }
+  // Ringe projizieren: Fläche (Punkte hinter dem Horizont auf den Rand geschoben) in path, sichtbare Küstenlinie in edge
+  function projRings(rings, proj, path, cx, cy, R, edge) {
+    for (const ring of rings) {
+      let front = false; const pts = [], vis = [];
+      for (let i = 0; i < ring.length; i += 2) {
+        const q = proj(ring[i], ring[i + 1]);
+        if (q.back) { const dx = q.x - cx, dy = q.y - cy, d = Math.hypot(dx, dy) || 1; pts.push(cx + dx / d * R, cy + dy / d * R); vis.push(false); } else { front = true; pts.push(q.x, q.y); vis.push(true); }
+      }
+      if (!front) continue;
+      path.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]); path.closePath();
+      if (edge) { const n = vis.length; for (let k = 0; k < n; k++) { const k2 = (k + 1) % n; if (vis[k] && vis[k2] && !(Math.abs(ring[2 * k]) > 179.8 && Math.abs(ring[2 * k2]) > 179.8)) { edge.moveTo(pts[2 * k], pts[2 * k + 1]); edge.lineTo(pts[2 * k2], pts[2 * k2 + 1]); } } }
+    }
+  }
+  // Einzugsgebiete der Schulen (nur Zaubererwelt): aus welchen Ländern die Schüler eingeladen werden
+  let catchCache = null;
+  function catchList() {
+    if (!state.world || state.world.id !== 'wizarding' || !WZ.catchments || !state.tl) return null;
+    const key = settings.lang + '|' + state.tl.id + '|' + dataVersion;
+    if (catchCache && catchCache.key === key) return catchCache.list;
+    const list = WZ.catchments(settings.lang).map(c => ({ ...c, obj: state.tl.objects.find(o => o.id === c.school) })).filter(c => c.obj);
+    catchCache = { key, list }; return list;
+  }
+  function inRingLL(lon, lat, ring) { let ins = false; for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) { const xi = ring[i], yi = ring[i + 1], xj = ring[j], yj = ring[j + 1]; if ((yi > lat) !== (yj > lat) && lon < (xj - xi) * (lat - yi) / (yj - yi) + xi) ins = !ins; } return ins; }
+  function catchmentAt(sx, sy) {
+    const ls = catchList(); if (!ls || settings.opts.catchments === false || !EARTH || !EARTH.countries) return null;
+    if (Math.hypot(sx - W / 2, sy - H / 2) > state.view.z * GLOBE_R) return null;
+    const w = s2w(sx, sy), lon = w.x / 10 - 180, lat = 90 - w.y / 10;
+    for (const ca of ls) for (const id of ca.countries) { const ct = EARTH.countries[id]; if (!ct) continue; let k = 0; for (const r of ct.r) if (inRingLL(lon, lat, r)) k++; if (k % 2) return { ca, country: ct.n }; }
+    return null;
+  }
+  function renderCatchLegend() {
+    let el = $('#catchLegend'); const ls = catchList();
+    if (!ls || settings.opts.catchments === false || state.mode === 'housing') { if (el) el.hidden = true; return; }
+    if (!el) { el = document.createElement('div'); el.id = 'catchLegend'; canvas.parentElement.appendChild(el); }
+    el.hidden = false;
+    el.innerHTML = `<b>🦉 ${esc(t('catchTitle'))}</b>` + ls.map(c => `<div class="it" data-go="${esc(c.school)}" title="${esc(c.note)}"><span class="sw" style="background:${esc(c.color)}"></span>${esc(c.obj.name)}${c.assumed ? ` <span class="as">(${esc(t('catchAssumed'))})</span>` : ''}</div>`).join('');
+    el.querySelectorAll('[data-go]').forEach(d => d.onclick = () => centerOn(state.tl.objects.find(o => o.id === d.dataset.go)));
   }
   // Konfliktzonen auf dem Globus (Kreis/Fläche; Grenzstreifen gibt es nur auf flachen Karten)
   function drawGlobeConflicts() {
@@ -1488,6 +1527,11 @@
       tt.innerHTML = `<b>${esc(hit.name)}</b> <span class="dim">· ${esc(typeLabel(hit.type))}</span>${fac ? `<br><span style="color:${esc(fac.color)}">■</span> ${esc(fac.name)}` : ''}`;
       tt.style.left = (sx + 14) + 'px'; tt.style.top = (sy + 12) + 'px'; tt.hidden = false;
     } else tt.hidden = true;
+    if (isGlobe()) {
+      const cm = !hit && e.pointerType !== 'touch' ? catchmentAt(sx, sy) : null, ch = cm ? cm.ca.school : null;
+      if (cm) { tt.innerHTML = `<b>${esc(cm.country)}</b><br><span style="color:${esc(cm.ca.color)}">■</span> ${esc(t('catchHover', cm.ca.obj.name))}${cm.ca.assumed ? ` <span class="dim">(${esc(t('catchAssumed'))})</span>` : ''}`; tt.style.left = (sx + 14) + 'px'; tt.style.top = (sy + 12) + 'px'; tt.hidden = false; }
+      if (ch !== (state.catchHover || null)) { state.catchHover = ch; draw(); }
+    }
     const nh = hit ? hit.id : null, cursorTool = editable() && (state.tool === 'paint' || state.tool === 'erase' || (state.tool === 'route' && state.routeDraft) || (state.tool === 'conflict' && state.cfDraft));
     if (nh !== state.hover || cursorTool) { state.hover = nh; draw(); }
   });
@@ -1840,7 +1884,7 @@
     $$('#left input[data-opt]').forEach(cb => { cb.checked = !!settings.opts[cb.dataset.opt]; });
     $('#lblRoutes').textContent = state.world.type === 'fantasy' ? t('optRoutesFan') : t('optRoutesSci');
   }
-  $$('#left input[data-opt]').forEach(cb => cb.addEventListener('change', () => { settings.opts[cb.dataset.opt] = cb.checked; saveSoon(); draw(); }));
+  $$('#left input[data-opt]').forEach(cb => cb.addEventListener('change', () => { settings.opts[cb.dataset.opt] = cb.checked; saveSoon(); renderCatchLegend(); draw(); }));
   $('#facAll').addEventListener('click', e => { e.preventDefault(); state.hiddenFactions.clear(); renderFactionFilter(); saveSoon(); draw(); });
   $('#facNone').addEventListener('click', e => { e.preventDefault(); state.tl.factions.forEach(f => state.hiddenFactions.add(f.id)); renderFactionFilter(); saveSoon(); draw(); });
   function renderFactionFilter() {
@@ -1907,6 +1951,8 @@
   function renderInfo() {
     renderInfoInner();
     const o = state.tl && (objMap[state.selected] || state.tl.objects.find(x => x.id === state.selected)), h = o && housingAt(o), box = $('#info');
+    const ca = o && (catchList() || []).find(c => c.school === o.id);
+    if (ca && box) { const p = document.createElement('p'); p.className = 'hint catch-row'; p.innerHTML = `<span style="color:${esc(ca.color)}">■</span> <b>${esc(t('catchRow'))}:</b> ${esc(ca.note)}`; const d = box.querySelector('.desc'); if (d) d.after(p); else box.appendChild(p); }
     if (!h || !box) return;
     const b = document.createElement('div'); b.className = 'row housing-link';
     b.innerHTML = `<button class="primary">🏰 ${esc(t('openPlan', h.name))}</button>`;
@@ -3430,7 +3476,9 @@
     editVersion++;
     rebuildTree();
     document.body.classList.toggle('is-sw', isSW());
-    renderTopbar(); renderLeft(); renderFactionFilter(); renderSearchList(); renderEditor(); renderInfo(); renderPlanner(); renderStory(); renderChars(); renderWorldNotes(); renderChatLog(); if (HS) HS.render();
+    document.body.classList.toggle('is-globe', isGlobe());
+    document.body.classList.toggle('is-wz', !!catchList());
+    renderTopbar(); renderLeft(); renderFactionFilter(); renderSearchList(); renderEditor(); renderInfo(); renderPlanner(); renderStory(); renderChars(); renderWorldNotes(); renderChatLog(); renderCatchLegend(); if (HS) HS.render();
     lastEraId = era() ? era().id : null; renderYear(); updateToolHint(); draw();
   }
 

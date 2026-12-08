@@ -332,7 +332,7 @@ test('Zaubererwelt: eingebaute Globus-Welt, Kanon kopierbar, Orte per lat/lon, G
   const ws = await call('GET', '/api/v1/worlds', null, TOK.admin);
   const wz = ws.json.find(w => w.id === 'wizarding'); assert.ok(wz && wz.builtin && wz.type === 'globe');
   const hog = await call('GET', '/api/v1/place?timeline=canon-wizarding&name=Hogwarts', null, TOK.admin);
-  assert.strictEqual(hog.status, 200); assert.strictEqual(hog.json.type, 'school'); assert.strictEqual(hog.json.floorPlan, 'Hogwarts');
+  assert.strictEqual(hog.status, 200); assert.strictEqual(hog.json.type, 'school'); assert.strictEqual(hog.json.floorPlan, 'Hogwarts'); assert.match(hog.json.studentsFrom, /Irland/);
   assert.ok(Math.abs(hog.json.lat - 57) < 0.01 && Math.abs(hog.json.lon + 4.9) < 0.01);
   // Kanon ist schreibgeschützt
   const ro = await call('POST', '/api/v1/place?timeline=canon-wizarding', { name: 'Neu' }, TOK.admin); assert.ok(ro.status >= 400);
@@ -348,6 +348,8 @@ test('Zaubererwelt: eingebaute Globus-Welt, Kanon kopierbar, Orte per lat/lon, G
   const tl = global.window.IAM_WORLDS.wizarding.canonTimeline('de');
   const schools = tl.objects.filter(o => o.type === 'school'); assert.strictEqual(schools.length, 8);
   for (const s of schools) assert.ok(tl.housing.some(h => h.place === s.id), 'Grundriss fehlt: ' + s.name);
+  for (const h of tl.housing) for (const d of h.decks) { assert.strictEqual(d.style, 'map'); assert.ok(fs.existsSync(path.join(ROOT, 'src', d.image.src)), 'Karte fehlt: ' + d.image.src); }
+  const st = await call('GET', '/' + tl.housing[0].decks[0].image.src); assert.strictEqual(st.status, 200); assert.match(st.text, /<svg/);
   for (const h of H.normalize(JSON.parse(JSON.stringify(tl.housing)))) for (const d of h.decks) {
     const seen = new Map();
     for (const r of d.rooms) for (const [x, y, w, hh] of r.rects) {
@@ -355,4 +357,20 @@ test('Zaubererwelt: eingebaute Globus-Welt, Kanon kopierbar, Orte per lat/lon, G
       for (let i = x; i < x + w; i++) for (let j = y; j < y + hh; j++) { const k = i + ',' + j, o = seen.get(k); assert.ok(!o || o === r.id, `${h.name}: ${r.name} überlappt ${o}`); seen.set(k, r.id); }
     }
   }
+});
+
+test('Zeitlinie löschen entfernt Chatverlauf, nur hier genutzte Bilder und Einzelrechte', async () => {
+  const img = n => path.join(DATA, 'images', n);
+  fs.mkdirSync(path.join(DATA, 'images'), { recursive: true });
+  for (const n of ['img_only1.png', 'img_shared.png']) fs.writeFileSync(img(n), 'x');
+  fs.writeFileSync(path.join(DATA, 'timelines', 'Weg.json'), JSON.stringify({ id: 'tdel', name: 'Weg', world: 'w1', eras: [{ id: 'e1', name: 'A', year: 0, control: {}, zones: [] }], factions: [],
+    objects: [{ id: 'o1', name: 'Ort', type: 'city', x: 1, y: 1, image: 'images/img_only1.png' }], characters: [{ id: 'c1', name: 'Hans', image: 'images/img_shared.png' }] }));
+  fs.writeFileSync(path.join(DATA, 'timelines', 'Bleibt.json'), JSON.stringify({ id: 'tkeep', name: 'Bleibt', world: 'w1', eras: [{ id: 'e1', name: 'A', year: 0, control: {}, zones: [] }], factions: [], objects: [{ id: 'o2', name: 'X', type: 'city', x: 1, y: 1, image: 'images/img_shared.png' }] }));
+  fs.mkdirSync(path.join(DATA, 'chatlogs'), { recursive: true }); fs.writeFileSync(path.join(DATA, 'chatlogs', 'tdel.json'), '{"messages":[]}');
+  const r = await call('DELETE', '/api/files/timelines/Weg.json', null, TOK.admin); assert.strictEqual(r.status, 200, r.text);
+  assert.ok(!fs.existsSync(path.join(DATA, 'timelines', 'Weg.json')));
+  assert.ok(!fs.existsSync(path.join(DATA, 'chatlogs', 'tdel.json')), 'Chatverlauf gelöscht');
+  assert.ok(!fs.existsSync(img('img_only1.png')), 'nur hier genutztes Bild gelöscht');
+  assert.ok(fs.existsSync(img('img_shared.png')), 'anderswo genutztes Bild bleibt');
+  fs.rmSync(path.join(DATA, 'timelines', 'Bleibt.json'));
 });

@@ -2,7 +2,7 @@
    Gemeinsame Logik für Oberfläche und Server: Datenmodell, Prüfung, Wände/Räume im Raster, Textübersicht.
    Gespeichert wird in der Zeitlinie: timeline.housing = [ Objekt, … ]
    Objekt: { id, name, kind, owners: [Charakter-ids], place: Orts-id, description, decks: [Deck], created, updated }
-   Deck:   { id, name, cols, rows, unit, image: { src, w, h } | null, imageOpacity, rooms: [Raum] }
+   Deck:   { id, name, cols, rows, unit, image: { src, w, h } | null, imageOpacity, style: "plan" | "map" (Karte voll, Räume als Zonen), rooms: [Raum] }
    Raum:   { id, name, color, rects: [[x, y, w, h], …] (Rasterfelder), pin: [x, y] | null, description, furnishing, items: [{ name, note }], notes }
    Koordinaten: ganze Rasterfelder, x nach rechts, y nach unten, 0/0 = oben links. Keine Abhängigkeiten. */
 (function (root) {
@@ -11,7 +11,7 @@
   const LIMITS = { housing: 100, decks: 20, rooms: 300, rects: 40, items: 200, cols: 200, rows: 200, name: 100, text: 20000, short: 500 };
   const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   const COLORS = ['#c9b38a', '#9fb8c9', '#b7c99f', '#d1a3a3', '#c2a9d1', '#d6c27a', '#9fc9bd', '#c9a77a', '#a9b0bd', '#d1b3c4'];
-  const IMG_RE = /^(images\/[A-Za-z0-9_-]{1,80}\.(png|jpg|webp|gif)|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/;
+  const IMG_RE = /^(images\/[A-Za-z0-9_-]{1,80}\.(png|jpg|webp|gif)|worlds\/[a-z0-9_-]{1,40}\/maps\/[A-Za-z0-9_-]{1,80}\.svg|data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+)$/; // worlds/…/maps: mitgelieferte Karten der eingebauten Welten
 
   class HousingError extends Error { constructor(msg, code) { super(msg); this.code = code || 400; } }
   const fail = (m, code) => { throw new HousingError(m, code); };
@@ -128,6 +128,7 @@
   function applyDeck(deck, b) {
     if (b.name != null) { deck.name = text(b.name, LIMITS.name, 'Name').trim() || deck.name; }
     if (b.unit != null) deck.unit = text(b.unit, 60, 'unit');
+    if (b.style != null) { if (b.style !== 'map' && b.style !== 'plan') fail('style: map oder plan'); deck.style = b.style; }
     if (b.imageOpacity != null) { const o = Number(b.imageOpacity); if (!(o >= 0 && o <= 1)) fail('imageOpacity: 0…1'); deck.imageOpacity = o; }
     if (b.cols != null || b.rows != null) {
       const cols = b.cols != null ? int(b.cols, 4, LIMITS.cols, 'cols') : deck.cols, rows = b.rows != null ? int(b.rows, 4, LIMITS.rows, 'rows') : deck.rows;
@@ -157,7 +158,7 @@
       h.decks = Array.isArray(h.decks) && h.decks.length ? h.decks : [newDeck()];
       for (const d of h.decks) {
         d.id = d.id || uid('dk'); d.name = String(d.name || 'Deck'); d.cols = Math.max(4, Math.min(LIMITS.cols, Math.round(+d.cols || 40))); d.rows = Math.max(4, Math.min(LIMITS.rows, Math.round(+d.rows || 28)));
-        d.unit = String(d.unit || ''); d.imageOpacity = d.imageOpacity == null ? 0.85 : +d.imageOpacity; d.image = d.image && IMG_RE.test(d.image.src || '') ? d.image : null;
+        d.style = d.style === 'map' ? 'map' : 'plan'; d.unit = String(d.unit || ''); d.imageOpacity = d.imageOpacity == null ? 0.85 : +d.imageOpacity; d.image = d.image && IMG_RE.test(d.image.src || '') ? d.image : null;
         d.rooms = Array.isArray(d.rooms) ? d.rooms.filter(r => r && typeof r === 'object') : [];
         d.rooms.forEach((r, i) => { r.id = r.id || uid('rm'); r.name = String(r.name || 'Raum'); r.color = COLOR_RE.test(r.color || '') ? r.color : COLORS[i % COLORS.length]; r.rects = Array.isArray(r.rects) ? r.rects.filter(q => Array.isArray(q) && q.length === 4 && q.every(Number.isFinite)) : []; r.items = Array.isArray(r.items) ? r.items : []; });
       }

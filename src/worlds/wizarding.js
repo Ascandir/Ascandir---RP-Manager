@@ -64,150 +64,184 @@
     ERA('wz_e2017', 2017, 'Neunzehn Jahre später', 'Nineteen Years Later', 'Eine neue Generation fährt mit dem Hogwarts-Express.', 'A new generation boards the Hogwarts Express.', Object.assign({}, base, brit('wz_ministry'), { wz_hogwarts: 'wz_ministry' }))
   ];
 
-  // ------------------------------------------------------------- Schematische Grundrisse (eigene Entwürfe, Rasterfelder)
-  // R(name, nameEn, [[x,y,w,h],…], Farbe, Beschreibung, englisch)
-  const R = (id, name, nameEn, rects, color, desc, descEn) => ({ id, name, nameEn, rects, color, desc, descEn });
-  const D = (id, name, nameEn, cols, rows, unit, rooms) => ({ id, name, nameEn, cols, rows, unit, rooms });
+  // ------------------------------------------------------------- Schulkarten (eigene Entwürfe; Bilder: tools/schoolmaps.js → worlds/wizarding/maps/*.svg)
+  // Raum: R(id, Name, englisch, [[x,y,w,h],…], Farbe, Beschreibung, englisch, Zeichenstil für die Karte)
+  const R = (id, name, nameEn, rects, color, desc, descEn, art) => ({ id, name, nameEn, rects, color, desc, descEn, art: art || 'room' });
+  const D = (id, name, nameEn, cols, rows, unit, rooms, bg) => ({ id, name, nameEn, cols, rows, unit, rooms, bg: bg || 'void' });
   const C = { stone: '#a9b0bd', hall: '#d6c27a', green: '#9fc9a0', water: '#8fb4d6', wood: '#7f9c6a', red: '#d1a3a3', gold: '#e0c27a', blue: '#9fb8c9', yellow: '#e6d58a', violet: '#c2a9d1', brown: '#c9a77a', dark: '#8a8f99' };
   const plans = [
     { id: 'wz_hs_hogwarts', place: 'wz_hogwarts', name: 'Hogwarts', nameEn: 'Hogwarts',
-      desc: 'Schematischer Grundriss nach den Beschreibungen in den Büchern – keine offizielle Karte. Die Treppen bewegen sich, Räume verstecken sich: Lage und Größen sind Annäherungen.',
-      descEn: 'Schematic floor plan based on descriptions in the books – not an official map. Staircases move and rooms hide: positions and sizes are approximations.',
+      desc: 'Eigene, schematische Karte nach den Beschreibungen in den Büchern – keine offizielle Karte. Die Treppen bewegen sich, Räume verstecken sich: Lage und Größen sind Annäherungen. Die oberen Stockwerke sind auf einer Karte zusammengefasst; das Stockwerk steht jeweils in der Beschreibung.',
+      descEn: 'Own schematic map based on descriptions in the books – not an official map. Staircases move and rooms hide: positions and sizes are approximations. The upper floors are combined on one map; each room’s description names its floor.',
       decks: [
-        D('g', 'Ländereien', 'Grounds', 60, 44, '≈ 25 m', [
-          R('castle', 'Schloss', 'Castle', [[20, 8, 18, 14]], C.stone, 'Das Schloss mit seinen Türmen auf einem Felsen über dem See.', 'The castle and its towers on a cliff above the lake.'),
-          R('lake', 'Der Große See', 'The Great Lake', [[14, 26, 26, 14]], C.water, 'Heimat des Riesenkraken und des Wassermenschendorfs; Erstklässler überqueren ihn in Booten.', 'Home of the giant squid and the merpeople; first-years cross it by boat.'),
-          R('forest', 'Verbotener Wald', 'Forbidden Forest', [[44, 4, 15, 30]], C.wood, 'Für Schüler verboten: Zentauren, Acromantulas, Thestrale und Einhörner.', 'Out of bounds for students: centaurs, acromantulas, thestrals and unicorns.'),
-          R('hagrid', 'Hagrids Hütte', "Hagrid's Hut", [[40, 22, 3, 3]], C.brown, 'Holzhütte des Wildhüters am Waldrand, mit Kürbisbeet.', "The gamekeeper's wooden hut at the edge of the forest, with a pumpkin patch."),
-          R('pitch', 'Quidditch-Feld', 'Quidditch Pitch', [[3, 6, 13, 8]], C.green, 'Spielfeld mit Torringen und Zuschauertribünen in den Hausfarben.', 'Pitch with goal hoops and stands in the house colours.'),
-          R('greenh', 'Gewächshäuser', 'Greenhouses', [[26, 23, 8, 2]], C.green, 'Kräuterkunde bei Professor Sprout; Gewächshaus drei für gefährlichere Pflanzen.', 'Herbology with Professor Sprout; greenhouse three for more dangerous plants.'),
-          R('willow', 'Peitschende Weide', 'Whomping Willow', [[16, 22, 2, 2]], C.wood, 'Schlägt um sich; darunter führt ein Geheimgang zur Heulenden Hütte.', 'Lashes out; beneath it a secret passage leads to the Shrieking Shack.'),
-          R('boat', 'Bootshaus', 'Boathouse', [[21, 24, 3, 2]], C.brown, 'Anlegestelle der Erstklässler-Boote unter dem Schloss.', "Landing for the first-years' boats below the castle."),
-          R('gate', 'Tor und Weg nach Hogsmeade', 'Gates and road to Hogsmeade', [[36, 0, 4, 8]], C.stone, 'Schmiedeeisernes Tor mit geflügelten Ebern; dahinter der Weg ins Dorf.', 'Wrought-iron gates with winged boars; beyond them the road to the village.'),
-          R('tomb', 'Weißes Grabmal', 'White Tomb', [[41, 27, 2, 2]], '#eeeeee', 'Grabmal am Seeufer (ab 1997).', 'Tomb on the lakeshore (from 1997).')
-        ]),
-        D('d', 'Kerker', 'Dungeons', 40, 28, '≈ 3 m', [
-          R('potions', 'Zaubertränke-Klassenzimmer', 'Potions Classroom', [[6, 6, 10, 7]], C.green, 'Kalter Kellerraum mit Kesseln, Regalen voller Zutaten in Gläsern.', 'Cold cellar room with cauldrons and shelves of ingredients in jars.'),
-          R('snape', 'Büro des Zaubertränkemeisters', "Potions Master's Office", [[16, 6, 4, 4]], C.dark, 'Kleines, dunkles Büro mit Vorratsschrank.', 'Small, dark office with a store cupboard.'),
-          R('corr', 'Kerkergang', 'Dungeon Corridor', [[20, 6, 4, 18]], C.stone, 'Feuchter Steingang, Fackeln an den Wänden.', 'Damp stone corridor lit by torches.'),
-          R('slyth', 'Slytherin-Gemeinschaftsraum', 'Slytherin Common Room', [[6, 15, 14, 8]], C.green, 'Langer, niedriger Raum unter dem See; grünliches Licht durch die Fenster. Eingang hinter einer kahlen Steinwand mit Passwort.', 'Long, low room beneath the lake; greenish light through the windows. Entrance behind a bare stone wall with a password.'),
-          R('kitchen', 'Küche', 'Kitchens', [[24, 6, 10, 8]], C.hall, 'Direkt unter der Großen Halle; Hauselfen kochen hier. Zugang durch das Kitzeln einer Birne auf einem Obstgemälde.', 'Directly beneath the Great Hall; house-elves cook here. Entered by tickling a pear in a fruit painting.'),
-          R('huff', 'Hufflepuff-Gemeinschaftsraum', 'Hufflepuff Common Room', [[24, 16, 10, 7]], C.yellow, 'Gemütlicher, runder Raum nahe der Küche; Zugang über einen Stapel Fässer.', 'Cosy, round room near the kitchens; entered through a stack of barrels.'),
-          R('chamber', 'Kammer des Schreckens', 'Chamber of Secrets', [[35, 3, 4, 22]], C.dark, 'Tief unter der Schule; Zugang über ein Waschbecken in einem Mädchenklo im zweiten Stock.', "Deep beneath the school; reached through a sink in a girls' bathroom on the second floor.")
-        ]),
-        D('e', 'Erdgeschoss', 'Ground Floor', 40, 28, '≈ 3 m', [
-          R('hall', 'Große Halle', 'Great Hall', [[4, 4, 12, 18]], C.hall, 'Vier lange Haustische, der Lehrertisch an der Stirnseite; die Decke zeigt den Himmel draußen.', "Four long house tables with the staff table at the end; the ceiling shows the sky outside."),
-          R('side', 'Kammer neben der Halle', 'Chamber off the Hall', [[16, 5, 4, 4]], C.brown, 'Kleiner Raum mit Kamin, erreichbar von der Großen Halle.', 'Small room with a fireplace, reached from the Great Hall.'),
-          R('entr', 'Eingangshalle', 'Entrance Hall', [[16, 10, 8, 8]], C.stone, 'Große Halle aus Stein mit den Stundengläsern der Häuser.', 'Large stone hall with the house-point hourglasses.'),
-          R('stairs', 'Marmortreppe', 'Marble Staircase', [[24, 12, 3, 4]], C.stone, 'Führt in die oberen Stockwerke.', 'Leads to the upper floors.'),
-          R('broom', 'Besenkammer', 'Broom Cupboard', [[24, 16, 2, 2]], C.brown, 'Enger Abstellraum.', 'Cramped store room.'),
-          R('c11', 'Klassenzimmer 11', 'Classroom Eleven', [[27, 16, 6, 5]], C.wood, 'Für Zentaurenunterricht in einen Wald verzaubert.', 'Enchanted into a forest for centaur lessons.'),
-          R('court', 'Innenhof', 'Courtyard', [[28, 4, 10, 10]], C.green, 'Hof mit Arkaden und Brunnen.', 'Courtyard with arcades and a fountain.'),
-          R('portal', 'Portal und Freitreppe', 'Front Doors and Steps', [[17, 18, 6, 3]], C.stone, 'Eichentüren hinaus auf die Ländereien.', 'Oak doors out onto the grounds.')
-        ]),
-        D('u', 'Obere Stockwerke', 'Upper Floors', 40, 28, '≈ 3 m', [
-          R('wing', 'Krankenflügel', 'Hospital Wing', [[2, 2, 10, 7]], '#e6e6e6', 'Reihen von Betten; hier heilt Madam Pomfrey fast alles (1. Stock).', 'Rows of beds; Madam Pomfrey heals almost anything here (first floor).'),
-          R('dada', 'Verteidigung gegen die dunklen Künste', 'Defence Against the Dark Arts', [[14, 2, 10, 7]], C.red, 'Klassenzimmer mit Büro des jeweiligen Lehrers – die Stelle wechselt jedes Jahr.', "Classroom with the teacher's office – the post changes every year."),
-          R('lib', 'Bibliothek', 'Library', [[26, 2, 12, 10]], C.brown, 'Lange Regalreihen, Madam Pince wacht über die Bücher.', 'Long rows of shelves; Madam Pince guards the books.'),
-          R('restr', 'Verbotene Abteilung', 'Restricted Section', [[26, 12, 12, 4]], C.dark, 'Nur mit Erlaubnis eines Lehrers.', "Only with a teacher's permission."),
-          R('myrtle', 'Mädchenklo (Maulende Myrte)', "Girls' Bathroom (Moaning Myrtle)", [[2, 11, 6, 5]], C.blue, 'Außer Betrieb, von einem Geist bewohnt (2. Stock). Ein Waschbecken verbirgt den Eingang zur Kammer.', 'Out of order and haunted (second floor). One sink hides the entrance to the Chamber.'),
-          R('trophy', 'Pokalzimmer', 'Trophy Room', [[10, 11, 8, 5]], C.gold, 'Vitrinen mit Pokalen, Medaillen und Auszeichnungen (3. Stock).', 'Cabinets of cups, medals and awards (third floor).'),
-          R('forbid', 'Verbotener Korridor', 'Forbidden Corridor', [[2, 18, 16, 3]], C.dark, 'Im Schuljahr 1991/92 gesperrt (3. Stock).', 'Out of bounds in the 1991/92 school year (third floor).'),
-          R('moving', 'Bewegliche Treppen', 'Moving Staircases', [[20, 11, 5, 15]], C.stone, 'Treppenhaus über viele Etagen; die Treppen wechseln ihre Richtung.', 'Stairwell spanning many floors; the staircases change direction.'),
-          R('transf', 'Verwandlung', 'Transfiguration', [[27, 18, 10, 7]], C.blue, 'Klassenzimmer von Professor McGonagall.', "Professor McGonagall's classroom.")
-        ]),
-        D('t', 'Türme und 7. Stock', 'Towers and Seventh Floor', 40, 28, '≈ 3 m', [
-          R('gryf', 'Gryffindor-Turm', 'Gryffindor Tower', [[2, 2, 10, 10]], C.red, 'Runder Gemeinschaftsraum in Rot und Gold, Schlafsäle oben im Turm. Eingang hinter dem Porträt der Fetten Dame (7. Stock).', 'Round common room in red and gold, dormitories up in the tower. Entrance behind the portrait of the Fat Lady (seventh floor).'),
-          R('rr', 'Raum der Wünsche', 'Room of Requirement', [[14, 4, 8, 6]], C.violet, 'Erscheint nur, wer ihn wirklich braucht – dreimal an der Wand vorbeigehen (7. Stock).', 'Appears only to those in real need – walk past the wall three times (seventh floor).'),
-          R('raven', 'Ravenclaw-Turm', 'Ravenclaw Tower', [[28, 2, 10, 10]], C.blue, 'Luftiger runder Raum in Blau und Bronze; der Türklopfer verlangt die Antwort auf ein Rätsel.', 'Airy round room in blue and bronze; the door knocker asks a riddle.'),
-          R('head', 'Schulleiterbüro', "Headmaster's Office", [[2, 15, 8, 8]], C.gold, 'Rundes Turmzimmer voller Instrumente und Porträts früherer Schulleiter; Zugang über eine Wendeltreppe hinter einem Wasserspeier.', 'Round tower room full of instruments and portraits of former heads; reached by a spiral staircase behind a gargoyle.'),
-          R('astro', 'Astronomieturm', 'Astronomy Tower', [[15, 14, 6, 6]], C.violet, 'Höchster Turm; Astronomie um Mitternacht.', 'Tallest tower; astronomy at midnight.'),
-          R('div', 'Wahrsageturm (Nordturm)', 'Divination (North Tower)', [[25, 15, 6, 6]], C.violet, 'Warmes, nach Parfüm duftendes Zimmer; Einstieg über eine Falltür und eine Silberleiter.', 'Warm, perfumed room; entered through a trapdoor and a silver ladder.'),
-          R('owl', 'Eulerei (Westturm)', 'Owlery (West Tower)', [[33, 15, 5, 6]], C.brown, 'Runder Steinraum ohne Glasfenster, voller Schuleulen.', 'Round stone room without glass windows, full of school owls.')
-        ])
+        D('g', 'Ländereien', 'Grounds', 64, 44, '≈ 25 m', [
+          R('castle', 'Schloss', 'Castle', [[20, 4, 23, 15]], C.stone, 'Das Schloss mit seinen Türmen auf einem Felsen über dem See. Haupteingang an der Südseite.', 'The castle and its towers on a cliff above the lake. Main entrance on the south side.', 'castle'),
+          R('lake', 'Der Große See', 'The Great Lake', [[8, 26, 36, 16]], C.water, 'Heimat des Riesenkraken und des Wassermenschendorfs; Erstklässler überqueren ihn in Booten.', 'Home of the giant squid and the merpeople; first-years cross it by boat.', 'lake'),
+          R('forest', 'Verbotener Wald', 'Forbidden Forest', [[47, 0, 17, 44]], C.wood, 'Für Schüler verboten: Zentauren, Acromantulas, Thestrale und Einhörner.', 'Out of bounds for students: centaurs, acromantulas, thestrals and unicorns.', 'forest'),
+          R('hagrid', 'Hagrids Hütte', "Hagrid's Hut", [[42, 21, 3, 3]], C.brown, 'Holzhütte des Wildhüters am Waldrand.', "The gamekeeper's wooden hut at the edge of the forest.", 'hut'),
+          R('patch', 'Kürbisbeet', 'Pumpkin Patch', [[42, 24, 4, 2]], C.yellow, 'Riesenkürbisse für das Halloween-Fest.', 'Giant pumpkins for the Halloween feast.', 'patch'),
+          R('pitch', 'Quidditch-Feld', 'Quidditch Pitch', [[2, 3, 16, 11]], C.green, 'Spielfeld mit je drei Torringen und Tribünen in den Hausfarben.', 'Pitch with three goal hoops at each end and stands in the house colours.', 'pitch'),
+          R('greenh', 'Gewächshäuser', 'Greenhouses', [[26, 21, 10, 3]], C.green, 'Kräuterkunde; Gewächshaus drei für gefährlichere Pflanzen.', 'Herbology; greenhouse three for more dangerous plants.', 'greenhouses'),
+          R('willow', 'Peitschende Weide', 'Whomping Willow', [[15, 19, 3, 3]], C.wood, 'Schlägt um sich; darunter führt ein Geheimgang zur Heulenden Hütte in Hogsmeade.', 'Lashes out; beneath it a secret passage leads to the Shrieking Shack in Hogsmeade.', 'willow'),
+          R('boat', 'Bootshaus', 'Boathouse', [[21, 23, 4, 2]], C.brown, 'Anlegestelle der Erstklässler-Boote unter dem Felsen.', "Landing for the first-years' boats below the cliff.", 'boathouse'),
+          R('gate', 'Tor mit geflügelten Ebern', 'Gates with Winged Boars', [[43, 0, 3, 3]], C.stone, 'Schmiedeeisernes Tor; dahinter der Weg nach Hogsmeade.', 'Wrought-iron gates; beyond them the road to Hogsmeade.', 'gate'),
+          R('tomb', 'Weißes Grabmal', 'White Tomb', [[45, 27, 2, 2]], '#eeeeee', 'Grabmal am Seeufer (ab 1997).', 'Tomb on the lakeshore (from 1997).', 'tomb'),
+          R('beech', 'Buche am See', 'Beech Tree by the Lake', [[4, 22, 3, 3]], C.wood, 'Beliebter Platz der Schüler im Schatten am Ufer.', 'Popular shady spot for students on the shore.', 'tree')
+        ], 'grass'),
+        D('d', 'Kerker', 'Dungeons', 64, 44, '≈ 3 m', [
+          R('stairs', 'Treppe zur Eingangshalle', 'Stairs to the Entrance Hall', [[21, 4, 4, 5]], C.stone, 'Steintreppe hinauf in die Eingangshalle.', 'Stone stairs up to the Entrance Hall.', 'stairs'),
+          R('spine', 'Kerkergang', 'Dungeon Passage', [[21, 9, 4, 30]], C.stone, 'Feuchter Steingang, Fackeln an den Wänden. Es ist kalt hier unten.', 'Damp stone passage lit by torches. It is cold down here.', 'corridor'),
+          R('cross', 'Querkorridor', 'Cross Passage', [[25, 22, 22, 3]], C.stone, 'Führt zu den Klassenzimmern und zum Gemeinschaftsraum unter dem See.', 'Leads to the classrooms and the common room beneath the lake.', 'corridor'),
+          R('kitchen', 'Küche', 'Kitchens', [[6, 12, 15, 18]], C.hall, 'Direkt unter der Großen Halle, mit fünf langen Tischen wie oben. Hauselfen kochen hier. Zugang durch das Kitzeln einer Birne auf einem Obstgemälde.', 'Directly beneath the Great Hall, with five long tables like the ones above. House-elves cook here. Entered by tickling a pear in a fruit painting.', 'kitchen'),
+          R('huff', 'Hufflepuff-Gemeinschaftsraum', 'Hufflepuff Common Room', [[6, 32, 15, 9]], C.yellow, 'Gemütlicher, runder Raum mit niedriger Decke, viele Pflanzen. Zugang über einen Stapel Fässer nahe der Küche.', 'Cosy, round room with a low ceiling and many plants. Entered through a stack of barrels near the kitchens.', 'commonH'),
+          R('potions', 'Zaubertränke-Klassenzimmer', 'Potions Classroom', [[25, 10, 13, 10]], C.green, 'Kalter Kellerraum mit Kesseln und Regalen voller Zutaten in Gläsern.', 'Cold cellar room with cauldrons and shelves of ingredients in jars.', 'potions'),
+          R('office', 'Büro des Zaubertränkemeisters', "Potions Master's Office", [[38, 10, 6, 6]], C.dark, 'Kleines, dunkles Büro.', 'Small, dark office.', 'office'),
+          R('store', 'Zutatenlager', 'Ingredient Store', [[38, 16, 6, 4]], C.brown, 'Vorratsraum mit seltenen Zutaten.', 'Store room with rare ingredients.', 'store'),
+          R('slyth', 'Slytherin-Gemeinschaftsraum', 'Slytherin Common Room', [[25, 25, 20, 13]], C.green, 'Langer, niedriger Raum unter dem See; grünliches Licht fällt durch die Fenster ins Wasser. Eingang hinter einer kahlen Steinwand mit Passwort.', 'Long, low room beneath the lake; greenish light through windows into the water. Entrance behind a bare stone wall with a password.', 'commonS'),
+          R('chamber', 'Kammer des Schreckens', 'Chamber of Secrets', [[51, 6, 11, 34]], C.dark, 'Tief unter der Schule: lange Halle mit Schlangensäulen und einer riesigen Statue. Zugang über ein Waschbecken im Mädchenklo im 2. Stock.', "Deep beneath the school: a long hall with serpent pillars and a huge statue. Reached through a sink in a girls' bathroom on the second floor.", 'chamber'),
+          R('pipe', 'Rohr zur Kammer', 'Pipe to the Chamber', [[54, 1, 5, 4]], C.dark, 'Schleimige Röhre und Tunnel voller Knochen.', 'Slimy pipe and a tunnel full of bones.', 'tunnel')
+        ], 'rock'),
+        D('e', 'Erdgeschoss', 'Ground Floor', 64, 44, '≈ 3 m', [
+          R('hall', 'Große Halle', 'Great Hall', [[5, 12, 15, 20]], C.hall, 'Vier lange Haustische, der Lehrertisch an der Stirnseite; die verzauberte Decke zeigt den Himmel draußen.', 'Four long house tables with the staff table at the end; the enchanted ceiling shows the sky outside.', 'hall'),
+          R('side', 'Kammer neben der Halle', 'Chamber off the Hall', [[5, 7, 7, 5]], C.brown, 'Kleiner Raum mit Kamin, erreichbar von der Großen Halle.', 'Small room with a fireplace, reached from the Great Hall.', 'parlour'),
+          R('entr', 'Eingangshalle', 'Entrance Hall', [[20, 15, 13, 12]], C.stone, 'Große Halle aus Stein mit den Stundengläsern der vier Häuser.', 'Large stone hall with the hourglasses of the four houses.', 'entrance'),
+          R('marble', 'Marmortreppe', 'Marble Staircase', [[24, 9, 6, 6]], C.stone, 'Führt in die oberen Stockwerke.', 'Leads to the upper floors.', 'stairs'),
+          R('portal', 'Portal und Freitreppe', 'Front Doors and Steps', [[24, 27, 6, 5]], C.stone, 'Eichentüren hinaus auf die Ländereien.', 'Oak doors out onto the grounds.', 'steps'),
+          R('down', 'Treppe zu den Kerkern', 'Stairs to the Dungeons', [[21, 27, 3, 4]], C.dark, 'Führt hinab in die Kerker.', 'Leads down to the dungeons.', 'stairs'),
+          R('broom', 'Besenkammer', 'Broom Cupboard', [[33, 24, 3, 3]], C.brown, 'Enger Abstellraum.', 'Cramped store room.', 'store'),
+          R('corr', 'Ostkorridor', 'East Corridor', [[33, 15, 4, 8]], C.stone, 'Verbindet die Eingangshalle mit dem Innenhof.', 'Connects the Entrance Hall with the courtyard.', 'corridor'),
+          R('court', 'Innenhof', 'Courtyard', [[37, 9, 15, 15]], C.green, 'Hof mit Arkaden und Brunnen.', 'Courtyard with arcades and a fountain.', 'court'),
+          R('c11', 'Klassenzimmer 11', 'Classroom Eleven', [[37, 24, 8, 7]], C.wood, 'Für Zentaurenunterricht in einen Wald verzaubert.', 'Enchanted into a forest for centaur lessons.', 'forestroom'),
+          R('staff', 'Lehrerzimmer', 'Staff Room', [[45, 24, 7, 7]], C.brown, 'Lange, getäfelte Stube mit alten Sesseln.', 'Long, panelled room with old armchairs.', 'parlour')
+        ], 'void'),
+        D('u', 'Obere Stockwerke', 'Upper Floors', 64, 44, '≈ 3 m', [
+          R('wing', 'Krankenflügel (1. Stock)', 'Hospital Wing (1st floor)', [[3, 3, 15, 10]], '#e6e6e6', 'Reihen von Betten mit Vorhängen; Madam Pomfrey heilt hier fast alles.', 'Rows of curtained beds; Madam Pomfrey heals almost anything here.', 'ward'),
+          R('dada', 'Verteidigung gegen die dunklen Künste (1. Stock)', 'Defence Against the Dark Arts (1st floor)', [[20, 3, 13, 9]], C.red, 'Klassenzimmer mit dem Büro der Lehrkraft darüber – die Stelle wechselt jedes Jahr.', "Classroom with the teacher's office above – the post changes every year.", 'classroom'),
+          R('lib', 'Bibliothek', 'Library', [[37, 3, 17, 12]], C.brown, 'Lange Regalreihen; die Bibliothekarin wacht streng über die Bücher.', 'Long rows of shelves; the librarian watches over the books sternly.', 'library'),
+          R('restr', 'Verbotene Abteilung', 'Restricted Section', [[37, 15, 17, 4]], C.dark, 'Hinter einem Seil; nur mit Erlaubnis einer Lehrkraft.', "Behind a rope; only with a teacher's permission.", 'restricted'),
+          R('myrtle', 'Mädchenklo der Maulenden Myrte (2. Stock)', "Moaning Myrtle's Bathroom (2nd floor)", [[3, 16, 9, 8]], C.blue, 'Außer Betrieb, von einem Geist bewohnt. Ein Waschbecken verbirgt den Eingang zur Kammer.', 'Out of order and haunted. One sink hides the entrance to the Chamber.', 'bath'),
+          R('trophy', 'Pokalzimmer (3. Stock)', 'Trophy Room (3rd floor)', [[14, 16, 11, 7]], C.gold, 'Vitrinen mit Pokalen, Medaillen und Auszeichnungen.', 'Cabinets of cups, medals and awards.', 'trophy'),
+          R('forbid', 'Verbotener Korridor (3. Stock)', 'Forbidden Corridor (3rd floor)', [[3, 27, 22, 4]], C.dark, 'Im Schuljahr 1991/92 gesperrt; hinter einer Tür wacht ein dreiköpfiger Hund über eine Falltür.', 'Out of bounds in 1991/92; behind a door a three-headed dog guards a trapdoor.', 'forbidden'),
+          R('charms', 'Zauberkunst', 'Charms', [[3, 33, 13, 8]], C.violet, 'Klassenzimmer mit einem Bücherstapel als Pult für den kleinen Professor.', 'Classroom with a pile of books as a desk for the small professor.', 'classroom'),
+          R('moving', 'Bewegliche Treppen', 'Moving Staircases', [[27, 14, 8, 18]], C.stone, 'Treppenhaus über alle Etagen; die Treppen wechseln ihre Richtung, manche Stufen verschwinden.', 'Stairwell spanning every floor; the staircases change direction and some steps vanish.', 'grandstairs'),
+          R('transf', 'Verwandlung', 'Transfiguration', [[37, 22, 14, 9]], C.blue, 'Klassenzimmer der Hauslehrerin von Gryffindor.', "Classroom of Gryffindor's head of house.", 'classroom'),
+          R('hist', 'Geschichte der Zauberei', 'History of Magic', [[18, 34, 14, 7]], C.brown, 'Unterricht bei einem Geist, der eines Tages einfach weiterunterrichtete.', 'Taught by a ghost who one day simply carried on teaching.', 'classroom'),
+          R('gallery', 'Galerie', 'Gallery', [[35, 33, 26, 4]], C.stone, 'Langer Korridor voller lebender Porträts.', 'Long corridor full of living portraits.', 'corridor')
+        ], 'void'),
+        D('t', 'Türme und 7. Stock', 'Towers and Seventh Floor', 64, 44, '≈ 3 m', [
+          R('gryf', 'Gryffindor-Turm', 'Gryffindor Tower', [[2, 2, 14, 14]], C.red, 'Runder Gemeinschaftsraum in Rot und Gold mit Kamin und Sesseln; Wendeltreppen zu den Schlafsälen.', 'Round common room in red and gold with a fireplace and armchairs; spiral stairs to the dormitories.', 'towerG'),
+          R('ladyc', 'Korridor der Fetten Dame (7. Stock)', 'Fat Lady Corridor (7th floor)', [[16, 7, 9, 4]], C.stone, 'Das Porträt der Fetten Dame schwingt nur mit dem richtigen Passwort auf.', 'The portrait of the Fat Lady only swings open with the right password.', 'corridor'),
+          R('rr', 'Raum der Wünsche (7. Stock)', 'Room of Requirement (7th floor)', [[25, 3, 13, 10]], C.violet, 'Erscheint nur, wer ihn wirklich braucht – dreimal an der Wand gegenüber dem Wandteppich vorbeigehen.', 'Appears only to those in real need – walk past the wall opposite the tapestry three times.', 'rr'),
+          R('raven', 'Ravenclaw-Turm', 'Ravenclaw Tower', [[46, 2, 15, 15]], C.blue, 'Luftiger runder Raum in Blau und Bronze mit gewölbter Sternendecke; der Türklopfer stellt ein Rätsel.', 'Airy round room in blue and bronze with a domed starry ceiling; the door knocker asks a riddle.', 'towerR'),
+          R('head', 'Schulleiterbüro', "Headmaster's Office", [[2, 22, 13, 13]], C.gold, 'Rundes Turmzimmer voller silberner Instrumente und Porträts früherer Schulleiter; Zugang über eine Wendeltreppe hinter einem Wasserspeier.', 'Round tower room full of silver instruments and portraits of former heads; reached by a spiral staircase behind a gargoyle.', 'towerHead'),
+          R('garg', 'Wasserspeier', 'Gargoyle', [[15, 27, 4, 3]], C.stone, 'Springt mit dem Passwort zur Seite.', 'Leaps aside at the password.', 'corridor'),
+          R('astro', 'Astronomieturm', 'Astronomy Tower', [[22, 17, 12, 12]], C.violet, 'Höchster Turm; Astronomie um Mitternacht.', 'Tallest tower; astronomy at midnight.', 'towerAstro'),
+          R('div', 'Wahrsageturm (Nordturm)', 'Divination (North Tower)', [[37, 21, 11, 11]], C.violet, 'Warmes, nach Parfüm duftendes Zimmer; Einstieg über eine Falltür und eine Silberleiter.', 'Warm, perfumed room; entered through a trapdoor and a silver ladder.', 'towerDiv'),
+          R('owl', 'Eulerei (Westturm)', 'Owlery (West Tower)', [[50, 24, 11, 11]], C.brown, 'Runder Steinraum ohne Glasfenster, voller Eulen.', 'Round stone room without glass windows, full of owls.', 'towerOwl')
+        ], 'night')
       ] },
     { id: 'wz_hs_beauxbatons', place: 'wz_beauxbatons', name: 'Beauxbatons', nameEn: 'Beauxbatons',
-      desc: 'Schematischer Entwurf: Palast in den Pyrenäen mit Parkanlagen.', descEn: 'Schematic design: palace in the Pyrenees with formal gardens.',
-      decks: [D('p', 'Palast und Gärten', 'Palace and Gardens', 48, 32, '≈ 5 m', [
-        R('palace', 'Hauptpalast', 'Main Palace', [[14, 3, 20, 8]], C.stone, 'Schloss im Stil eines französischen Palasts mit hohen Fenstern.', 'French-style palace with tall windows.'),
-        R('dining', 'Speisesaal', 'Dining Hall', [[14, 11, 10, 5]], C.hall, 'Festlicher Saal; die Eisskulpturen zu Weihnachten schmelzen nicht.', 'Festive hall; the Christmas ice sculptures never melt.'),
-        R('class', 'Unterrichtsflügel', 'Classroom Wing', [[24, 11, 10, 5]], C.blue, 'Helle Klassenzimmer.', 'Bright classrooms.'),
-        R('dormw', 'Schlafsäle West', 'West Dormitories', [[4, 3, 10, 8]], C.violet, 'Wohnflügel der Schülerinnen und Schüler.', 'Student residence wing.'),
-        R('dorme', 'Schlafsäle Ost', 'East Dormitories', [[34, 3, 10, 8]], C.violet, 'Wohnflügel der Schülerinnen und Schüler.', 'Student residence wing.'),
-        R('garden', 'Parkanlage', 'Formal Gardens', [[8, 18, 14, 10], [26, 18, 14, 10], [22, 18, 4, 3], [22, 25, 4, 3]], C.green, 'Gezirkelte Beete, Hecken und Wege.', 'Neat flower beds, hedges and paths.'),
-        R('fount', 'Brunnen', 'Fountain', [[22, 21, 4, 4]], C.water, 'Brunnen im Park, dem heilende Kräfte nachgesagt werden.', 'Fountain in the gardens, said to have healing powers.'),
-        R('stable', 'Stallungen der Abraxaner', 'Abraxan Stables', [[40, 18, 6, 6]], C.brown, 'Für die riesigen geflügelten Pferde, die die Kutsche ziehen.', 'For the giant winged horses that pull the carriage.')
-      ])] },
+      desc: 'Eigener, schematischer Entwurf: Palast in den Pyrenäen mit Parkanlagen.', descEn: 'Own schematic design: palace in the Pyrenees with formal gardens.',
+      decks: [D('p', 'Palast und Gärten', 'Palace and Gardens', 56, 40, '≈ 5 m', [
+        R('palace', 'Hauptpalast', 'Main Palace', [[18, 3, 20, 7]], C.stone, 'Schloss im Stil eines französischen Palasts mit hohen Fenstern und Kuppel.', 'French-style palace with tall windows and a dome.', 'palace'),
+        R('dining', 'Speisesaal', 'Dining Hall', [[18, 10, 10, 6]], C.hall, 'Festlicher Saal; die Eisskulpturen zu Weihnachten schmelzen nicht.', 'Festive hall; the Christmas ice sculptures never melt.', 'hallSmall'),
+        R('class', 'Unterrichtsflügel', 'Classroom Wing', [[28, 10, 10, 6]], C.blue, 'Helle Klassenzimmer.', 'Bright classrooms.', 'classroom'),
+        R('dormw', 'Schlafsäle West', 'West Dormitories', [[6, 3, 12, 8]], C.violet, 'Wohnflügel der Schülerinnen und Schüler.', 'Student residence wing.', 'dorm'),
+        R('dorme', 'Schlafsäle Ost', 'East Dormitories', [[38, 3, 12, 8]], C.violet, 'Wohnflügel der Schülerinnen und Schüler.', 'Student residence wing.', 'dorm'),
+        R('garden', 'Parkanlage', 'Formal Gardens', [[8, 19, 18, 18], [30, 19, 18, 18], [26, 19, 4, 6], [26, 31, 4, 6]], C.green, 'Gezirkelte Beete, Hecken und Kieswege.', 'Neat flower beds, hedges and gravel paths.', 'parterre'),
+        R('fount', 'Brunnen', 'Fountain', [[26, 25, 4, 6]], C.water, 'Brunnen im Park, dem heilende Kräfte nachgesagt werden.', 'Fountain in the gardens, said to have healing powers.', 'fountain'),
+        R('stable', 'Stallungen der Abraxaner', 'Abraxan Stables', [[48, 26, 7, 9]], C.brown, 'Für die riesigen geflügelten Pferde, die die blaue Kutsche ziehen.', 'For the giant winged horses that pull the blue carriage.', 'stable')
+      ], 'garden')] },
     { id: 'wz_hs_durmstrang', place: 'wz_durmstrang', name: 'Durmstrang', nameEn: 'Durmstrang',
-      desc: 'Schematischer Entwurf: Burg mit vier Stockwerken an einem See zwischen Bergen. Die echte Lage ist geheim.', descEn: 'Schematic design: four-storey castle by a lake among mountains. The real location is secret.',
-      decks: [D('c', 'Burg und See', 'Castle and Lake', 44, 32, '≈ 5 m', [
-        R('court', 'Burghof', 'Castle Courtyard', [[16, 6, 12, 8]], C.stone, 'Kalter Innenhof zwischen den Burgflügeln.', 'Cold courtyard between the castle wings.'),
-        R('hall', 'Große Halle', 'Great Hall', [[16, 2, 12, 4]], C.hall, 'Die Kamine brennen nur, wenn sie für Magie gebraucht werden.', 'The fires are only lit when needed for magic.'),
-        R('westw', 'Westflügel (Unterricht)', 'West Wing (Classes)', [[8, 2, 8, 12]], C.dark, 'Unterrichtsräume – auch für die dunklen Künste.', 'Classrooms – the Dark Arts included.'),
-        R('eastw', 'Ostflügel (Schlafräume)', 'East Wing (Dormitories)', [[28, 2, 8, 12]], C.red, 'Schlafräume der Schüler.', 'Student dormitories.'),
-        R('lake', 'See', 'Lake', [[6, 18, 32, 10]], C.water, 'Aus dem See taucht das Schulschiff auf.', 'The school ship rises from the lake.'),
-        R('pier', 'Schiffsanleger', 'Ship Landing', [[20, 15, 4, 3]], C.brown, 'Anlegestelle des Schiffs.', "The ship's landing."),
-        R('yard', 'Übungsplatz', 'Training Ground', [[37, 4, 6, 10]], C.green, 'Freifläche zwischen Burg und Bergen.', 'Open ground between castle and mountains.')
-      ])] },
+      desc: 'Eigener, schematischer Entwurf: Burg mit vier Stockwerken an einem See zwischen Bergen. Die echte Lage ist geheim.', descEn: 'Own schematic design: four-storey castle by a lake among mountains. The real location is secret.',
+      decks: [D('c', 'Burg und See', 'Castle and Lake', 56, 40, '≈ 5 m', [
+        R('hall', 'Große Halle', 'Great Hall', [[20, 4, 16, 5]], C.hall, 'Die Kamine brennen nur, wenn sie für Magie gebraucht werden.', 'The fires are only lit when needed for magic.', 'hallSmall'),
+        R('court', 'Burghof', 'Castle Courtyard', [[20, 9, 16, 8]], C.stone, 'Kalter, gepflasterter Innenhof zwischen den Burgflügeln.', 'Cold paved courtyard between the castle wings.', 'yard'),
+        R('westw', 'Westflügel (Unterricht)', 'West Wing (Classes)', [[12, 4, 8, 13]], C.dark, 'Unterrichtsräume – auch für die dunklen Künste.', 'Classrooms – the Dark Arts included.', 'classroom'),
+        R('eastw', 'Ostflügel (Schlafräume)', 'East Wing (Dormitories)', [[36, 4, 8, 13]], C.red, 'Schlafräume der Schüler.', 'Student dormitories.', 'dorm'),
+        R('lake', 'See', 'Lake', [[6, 22, 44, 15]], C.water, 'Aus dem See taucht das Schulschiff auf.', 'The school ship rises from the lake.', 'lakeCold'),
+        R('pier', 'Schiffsanleger', 'Ship Landing', [[25, 18, 6, 4]], C.brown, 'Steg und Anlegestelle des Schiffs.', "Jetty and the ship's landing.", 'pier'),
+        R('yard', 'Übungsplatz', 'Training Ground', [[46, 4, 8, 13]], C.green, 'Freifläche zwischen Burg und Bergen, für Duelle und Flugübungen.', 'Open ground between castle and mountains, for duels and flying practice.', 'training')
+      ], 'snow')] },
     { id: 'wz_hs_ilvermorny', place: 'wz_ilvermorny', name: 'Ilvermorny', nameEn: 'Ilvermorny',
-      desc: 'Schematischer Entwurf: Schule auf dem Gipfel des Mount Greylock mit vier Häusern.', descEn: 'Schematic design: school on top of Mount Greylock with four houses.',
-      decks: [D('m', 'Hauptgebäude', 'Main Building', 40, 30, '≈ 4 m', [
-        R('entr', 'Runde Eingangshalle', 'Circular Entrance Hall', [[15, 10, 10, 10]], C.stone, 'Hier werden die neuen Schüler auf die vier Häuser verteilt; die Häuser sind in die Balustraden geschnitzt.', 'New students are sorted into the four houses here; the houses are carved into the balustrades.'),
-        R('serp', 'Gehörnte Schlange', 'Horned Serpent', [[2, 2, 12, 7]], '#9fc9bd', 'Haus des Geistes – Gelehrte.', 'House of the mind – scholars.'),
-        R('wampus', 'Wampus', 'Wampus', [[26, 2, 12, 7]], C.brown, 'Haus des Körpers – Krieger.', 'House of the body – warriors.'),
-        R('thunder', 'Donnervogel', 'Thunderbird', [[2, 21, 12, 7]], C.red, 'Haus der Seele – Abenteurer.', 'House of the soul – adventurers.'),
-        R('puk', 'Pukwudgie', 'Pukwudgie', [[26, 21, 12, 7]], C.violet, 'Haus des Herzens – Heiler.', 'House of the heart – healers.'),
-        R('hall', 'Speisesaal', 'Dining Hall', [[15, 2, 10, 7]], C.hall, 'Gemeinsamer Saal aller Häuser.', 'Shared hall of all houses.'),
-        R('class', 'Unterrichtsräume', 'Classrooms', [[15, 21, 10, 7]], C.blue, 'Klassenzimmer.', 'Classrooms.')
-      ])] },
+      desc: 'Eigener, schematischer Entwurf: Schule auf dem Gipfel des Mount Greylock mit vier Häusern.', descEn: 'Own schematic design: school on top of Mount Greylock with four houses.',
+      decks: [D('m', 'Hauptgebäude', 'Main Building', 48, 40, '≈ 4 m', [
+        R('entr', 'Runde Eingangshalle', 'Circular Entrance Hall', [[17, 13, 14, 14]], C.stone, 'Hier werden neue Schüler auf die vier Häuser verteilt; die Häuser sind in die Balustraden geschnitzt.', 'New students are sorted into the four houses here; the houses are carved into the balustrades.', 'rotunda'),
+        R('serp', 'Gehörnte Schlange', 'Horned Serpent', [[3, 3, 13, 9]], '#9fc9bd', 'Haus des Geistes – bevorzugt Gelehrte.', 'House of the mind – favours scholars.', 'houseSerp'),
+        R('wampus', 'Wampus', 'Wampus', [[32, 3, 13, 9]], C.brown, 'Haus des Körpers – bevorzugt Kämpfer.', 'House of the body – favours warriors.', 'houseWampus'),
+        R('thunder', 'Donnervogel', 'Thunderbird', [[3, 28, 13, 9]], C.red, 'Haus der Seele – bevorzugt Abenteurer.', 'House of the soul – favours adventurers.', 'houseThunder'),
+        R('puk', 'Pukwudgie', 'Pukwudgie', [[32, 28, 13, 9]], C.violet, 'Haus des Herzens – bevorzugt Heiler.', 'House of the heart – favours healers.', 'housePuk'),
+        R('hall', 'Speisesaal', 'Dining Hall', [[17, 3, 14, 9]], C.hall, 'Gemeinsamer Saal aller Häuser.', 'Shared hall of all houses.', 'hallSmall'),
+        R('class', 'Unterrichtsräume', 'Classrooms', [[17, 28, 14, 9]], C.blue, 'Klassenzimmer.', 'Classrooms.', 'classroom'),
+        R('corrw', 'Westgang', 'West Passage', [[3, 13, 13, 14]], C.stone, 'Gänge zu den Häusern im Westen.', 'Passages to the western houses.', 'corridor'),
+        R('corre', 'Ostgang', 'East Passage', [[32, 13, 13, 14]], C.stone, 'Gänge zu den Häusern im Osten.', 'Passages to the eastern houses.', 'corridor')
+      ], 'mountain')] },
     { id: 'wz_hs_castelobruxo', place: 'wz_castelobruxo', name: 'Castelobruxo', nameEn: 'Castelobruxo',
-      desc: 'Schematischer Entwurf: Tempelbau aus goldenem Stein im Regenwald; für Muggel eine Ruine.', descEn: 'Schematic design: temple-like building of golden stone in the rainforest; a ruin to Muggles.',
-      decks: [D('t', 'Tempelanlage', 'Temple Grounds', 44, 32, '≈ 5 m', [
-        R('temple', 'Goldener Tempel', 'Golden Temple', [[16, 8, 12, 12]], C.gold, 'Mächtiges Gebäude aus goldenem Stein, Herz der Schule.', 'Massive building of golden stone, the heart of the school.'),
-        R('terr', 'Unterrichtsterrassen', 'Teaching Terraces', [[10, 4, 24, 4]], C.stone, 'Stufen und Plattformen rund um den Tempel.', 'Steps and platforms around the temple.'),
-        R('dorm', 'Schlafräume', 'Dormitories', [[29, 9, 8, 10]], C.violet, 'Wohnräume im Seitenbau.', 'Living quarters in the side building.'),
-        R('herb', 'Lehrgärten', 'Teaching Gardens', [[7, 9, 8, 10]], C.green, 'Seltene Pflanzen des Regenwalds – Kräuterkunde ist hier besonders stark.', 'Rare rainforest plants – Herbology is a speciality.'),
-        R('zoo', 'Gehege der Tierwesen', 'Creature Enclosures', [[10, 22, 24, 6]], C.wood, 'Magizoologie im Freien.', 'Magizoology in the open.'),
-        R('forest', 'Regenwald', 'Rainforest', [[0, 0, 6, 32], [38, 0, 6, 32]], '#6f9a5c', 'Dichter Wald; kleine Waldgeister (Caipora) bewachen das Gelände.', 'Dense forest; small forest spirits (Caipora) guard the grounds.')
-      ])] },
+      desc: 'Eigener, schematischer Entwurf: Tempelbau aus goldenem Stein im Regenwald; für Muggel eine Ruine.', descEn: 'Own schematic design: temple-like building of golden stone in the rainforest; a ruin to Muggles.',
+      decks: [D('t', 'Tempelanlage', 'Temple Grounds', 56, 40, '≈ 5 m', [
+        R('temple', 'Goldener Tempel', 'Golden Temple', [[20, 10, 16, 16]], C.gold, 'Mächtiges, gestuftes Gebäude aus goldenem Stein, Herz der Schule.', 'Massive stepped building of golden stone, the heart of the school.', 'pyramid'),
+        R('terr', 'Unterrichtsterrassen', 'Teaching Terraces', [[14, 4, 28, 6]], C.stone, 'Stufen und Plattformen rund um den Tempel.', 'Steps and platforms around the temple.', 'terrace'),
+        R('dorm', 'Schlafhäuser', 'Sleeping Houses', [[38, 11, 9, 14]], C.violet, 'Wohnhäuser am Rand des Platzes.', 'Living houses at the edge of the plaza.', 'huts'),
+        R('herb', 'Lehrgärten', 'Teaching Gardens', [[9, 11, 9, 14]], C.green, 'Seltene Pflanzen des Regenwalds – Kräuterkunde ist hier besonders stark.', 'Rare rainforest plants – Herbology is a speciality.', 'herbgarden'),
+        R('zoo', 'Gehege der Tierwesen', 'Creature Enclosures', [[12, 29, 32, 8]], C.wood, 'Magizoologie im Freien.', 'Magizoology in the open.', 'enclosures'),
+        R('forest', 'Regenwald', 'Rainforest', [[0, 0, 7, 40], [49, 0, 7, 40]], '#6f9a5c', 'Dichter Wald; kleine Waldgeister (Caipora) bewachen das Gelände.', 'Dense forest; small forest spirits (Caipora) guard the grounds.', 'jungle')
+      ], 'jungleFloor')] },
     { id: 'wz_hs_mahoutokoro', place: 'wz_mahoutokoro', name: 'Mahoutokoro', nameEn: 'Mahoutokoro',
-      desc: 'Schematischer Entwurf: Palast aus Jade auf einer Vulkaninsel.', descEn: 'Schematic design: palace of jade on a volcanic island.',
-      decks: [D('i', 'Palast und Insel', 'Palace and Island', 40, 30, '≈ 5 m', [
-        R('palace', 'Jadepalast', 'Jade Palace', [[13, 8, 14, 3], [13, 15, 14, 3], [13, 11, 3, 4], [24, 11, 3, 4]], '#9fc9a6', 'Prächtiger Palast aus Jade.', 'Magnificent palace of jade.'),
-        R('hall', 'Große Halle', 'Great Hall', [[16, 11, 8, 4]], C.hall, 'Festsaal im Herzen des Palasts.', 'Banquet hall at the heart of the palace.'),
-        R('pitch', 'Quidditch-Feld am Meer', 'Seaside Quidditch Pitch', [[4, 20, 14, 7]], C.green, 'Gespielt wird auch bei Sturm über dem Meer.', 'Matches are played over the sea, even in storms.'),
-        R('cliff', 'Ankunftsklippe', 'Arrival Cliff', [[30, 2, 8, 5]], C.stone, 'Jüngere Schüler werden täglich von riesigen Sturmvögeln heimgebracht.', 'Younger students are flown home daily by giant storm petrels.'),
-        R('dorm', 'Schlafsäle', 'Dormitories', [[28, 10, 8, 8]], C.violet, 'Für ältere Schüler, die auf der Insel wohnen.', 'For older students who board on the island.'),
-        R('class', 'Unterrichtshallen', 'Teaching Halls', [[4, 8, 9, 10]], C.blue, 'Klassenzimmer; die Schuluniform wächst mit und verfärbt sich mit dem Können.', 'Classrooms; the robes grow with the wearer and change colour with their skill.'),
-        R('crater', 'Vulkankrater', 'Volcanic Crater', [[22, 21, 10, 6]], C.dark, 'Erloschener Krater der Insel.', "The island's dormant crater.")
-      ])] },
+      desc: 'Eigener, schematischer Entwurf: Palast aus Jade auf einer Vulkaninsel.', descEn: 'Own schematic design: palace of jade on a volcanic island.',
+      decks: [D('i', 'Palast und Insel', 'Palace and Island', 56, 40, '≈ 5 m', [
+        R('palace', 'Jadepalast', 'Jade Palace', [[20, 8, 16, 4], [20, 17, 16, 3], [20, 12, 4, 5], [32, 12, 4, 5]], '#9fc9a6', 'Prächtiger Palast aus Jade mit geschwungenen Dächern.', 'Magnificent palace of jade with curved roofs.', 'jade'),
+        R('hall', 'Große Halle', 'Great Hall', [[24, 12, 8, 5]], C.hall, 'Festsaal im Herzen des Palasts.', 'Banquet hall at the heart of the palace.', 'hallSmall'),
+        R('pitch', 'Quidditch-Feld am Meer', 'Seaside Quidditch Pitch', [[6, 24, 16, 9]], C.green, 'Gespielt wird auch bei Sturm über dem Meer.', 'Matches are played over the sea, even in storms.', 'pitch'),
+        R('cliff', 'Ankunftsklippe', 'Arrival Cliff', [[38, 4, 9, 6]], C.stone, 'Jüngere Schüler werden täglich von riesigen Sturmvögeln heimgebracht.', 'Younger students are flown home daily by giant storm petrels.', 'cliff'),
+        R('dorm', 'Schlafsäle', 'Dormitories', [[37, 12, 8, 9]], C.violet, 'Für ältere Schüler, die auf der Insel wohnen.', 'For older students who board on the island.', 'dorm'),
+        R('class', 'Unterrichtshallen', 'Teaching Halls', [[10, 10, 9, 10]], C.blue, 'Die Schuluniform wächst mit und verfärbt sich mit dem Können.', 'The robes grow with the wearer and change colour with their skill.', 'classroom'),
+        R('crater', 'Vulkankrater', 'Volcanic Crater', [[28, 24, 12, 9]], C.dark, 'Erloschener Krater der Insel.', "The island's dormant crater.", 'crater')
+      ], 'sea')] },
     { id: 'wz_hs_uagadou', place: 'wz_uagadou', name: 'Uagadou', nameEn: 'Uagadou',
-      desc: 'Schematischer Entwurf: Schule im Berg des Mondgebirges, die aus dem Nebel aufragt.', descEn: 'Schematic design: school carved into a mountain of the Mountains of the Moon, rising out of the mist.',
-      decks: [D('m', 'Im Berg', 'Inside the Mountain', 40, 30, '≈ 5 m', [
-        R('hall', 'Felsenhalle', 'Rock Hall', [[13, 10, 14, 10]], C.stone, 'Riesige Halle, direkt aus dem Berg gehauen.', 'Vast hall carved straight from the mountain.'),
-        R('terr', 'Nebelterrassen', 'Mist Terraces', [[4, 22, 32, 6]], C.blue, 'Terrassen an der Bergflanke über dem Nebel.', 'Terraces on the mountainside above the mist.'),
-        R('obs', 'Observatorium', 'Observatory', [[15, 2, 10, 6]], C.violet, 'Astronomie und Alchemie gehören zu den Stärken der Schule.', 'Astronomy and alchemy are among the school’s strengths.'),
-        R('anim', 'Hof der Verwandlung', 'Transformation Court', [[29, 10, 8, 10]], C.green, 'Übungsort für Animagi und zauberstablose Magie.', 'Practice ground for Animagi and wandless magic.'),
-        R('dorm', 'Schlafkammern', 'Sleeping Chambers', [[3, 10, 8, 10]], C.brown, 'In den Fels gehauene Wohnkammern.', 'Living chambers carved into the rock.')
-      ])] },
+      desc: 'Eigener, schematischer Entwurf: Schule im Berg des Mondgebirges, die aus dem Nebel aufragt.', descEn: 'Own schematic design: school carved into a mountain of the Mountains of the Moon, rising out of the mist.',
+      decks: [D('m', 'Im Berg', 'Inside the Mountain', 56, 40, '≈ 5 m', [
+        R('hall', 'Felsenhalle', 'Rock Hall', [[18, 12, 20, 13]], C.stone, 'Riesige Halle, direkt aus dem Berg gehauen.', 'Vast hall carved straight from the mountain.', 'rockhall'),
+        R('terr', 'Nebelterrassen', 'Mist Terraces', [[6, 28, 44, 8]], C.blue, 'Terrassen an der Bergflanke über dem Nebel.', 'Terraces on the mountainside above the mist.', 'terraceMist'),
+        R('obs', 'Observatorium', 'Observatory', [[21, 2, 14, 8]], C.violet, 'Astronomie und Alchemie gehören zu den Stärken der Schule.', 'Astronomy and alchemy are among the school’s strengths.', 'observatory'),
+        R('anim', 'Hof der Verwandlung', 'Transformation Court', [[40, 12, 11, 13]], C.green, 'Übungsort für Animagi und zauberstablose Magie.', 'Practice ground for Animagi and wandless magic.', 'training'),
+        R('dorm', 'Schlafkammern', 'Sleeping Chambers', [[5, 12, 11, 13]], C.brown, 'In den Fels gehauene Wohnkammern.', 'Living chambers carved into the rock.', 'cells')
+      ], 'rockWarm')] },
     { id: 'wz_hs_koldovstoretz', place: 'wz_koldovstoretz', name: 'Koldovstoretz', nameEn: 'Koldovstoretz',
       desc: 'Freier Entwurf – über diese Schule ist im Kanon fast nichts bekannt. Gut als Ausgangspunkt für eigene Ideen.', descEn: 'Free design – almost nothing about this school is known in canon. A good starting point for your own ideas.',
-      decks: [D('m', 'Schulgelände', 'School Grounds', 40, 30, '≈ 5 m', [
-        R('main', 'Hauptgebäude', 'Main Building', [[12, 6, 16, 10]], C.brown, 'Platzhalter für das Schulgebäude.', 'Placeholder for the school building.'),
-        R('field', 'Spielfeld', 'Playing Field', [[6, 19, 28, 8]], C.green, 'Freifläche für Spiele und Flugübungen.', 'Open ground for games and flying practice.'),
-        R('forest', 'Taiga', 'Taiga', [[0, 0, 40, 4]], C.wood, 'Endlose Nadelwälder rund um die Schule.', 'Endless coniferous forest around the school.')
-      ])] }
+      decks: [D('m', 'Schulgelände', 'School Grounds', 48, 36, '≈ 5 m', [
+        R('main', 'Hauptgebäude', 'Main Building', [[14, 8, 20, 11]], C.brown, 'Platzhalter für ein großes Holzgebäude mit Zwiebeltürmen.', 'Placeholder for a large wooden building with onion domes.', 'wooden'),
+        R('field', 'Spielfeld', 'Playing Field', [[8, 23, 32, 9]], C.green, 'Freifläche für Spiele und Flugübungen.', 'Open ground for games and flying practice.', 'fieldSnow'),
+        R('forest', 'Taiga', 'Taiga', [[0, 0, 48, 5]], C.wood, 'Endlose Nadelwälder rund um die Schule.', 'Endless coniferous forest around the school.', 'taiga')
+      ], 'snow')] }
   ];
+
+  const MAP_DIR = 'worlds/wizarding/maps/';
   function housingFor(lang) {
     const en = lang === 'en';
     return plans.map(h => ({
       id: h.id, name: en ? h.nameEn : h.name, kind: 'school', owners: [], place: h.place, description: en ? h.descEn : h.desc,
-      decks: h.decks.map(d => ({ id: h.id + '_' + d.id, name: en ? d.nameEn : d.name, cols: d.cols, rows: d.rows, unit: d.unit, image: null, imageOpacity: 0.85,
+      decks: h.decks.map(d => ({ id: h.id + '_' + d.id, name: en ? d.nameEn : d.name, cols: d.cols, rows: d.rows, unit: d.unit, style: 'map', imageOpacity: 1,
+        image: { src: MAP_DIR + h.id.replace('wz_hs_', '') + '_' + d.id + '.svg', w: d.cols * 32, h: d.rows * 32 },
         rooms: d.rooms.map(r => ({ id: h.id + '_' + d.id + '_' + r.id, name: en ? r.nameEn : r.name, color: r.color, rects: r.rects.map(q => q.slice()), pin: null,
           description: en ? r.descEn : r.desc, furnishing: '', items: [], notes: '' })) })),
       created: 0, updated: 0
     }));
   }
+
+  // ------------------------------------------------------------- Einzugsgebiete: aus welchen Ländern die Schulen ihre Schüler einladen
+  // Länder als ISO-3166-Nummern (siehe earth.js). assumed = im Kanon nicht genau festgelegt, hier sinnvoll ergänzt.
+  const AFRICA = ['012', '024', '204', '072', '854', '108', '120', '132', '140', '148', '174', '178', '180', '384', '262', '818', '226', '232', '231', '266', '270', '288', '324', '624', '404', '426', '430', '434', '450', '454', '466', '478', '480', '504', '508', '516', '562', '566', '646', '678', '686', '690', '694', '706', 'x-Somaliland', '710', '728', '729', '748', '834', '768', '788', '800', '732', '894', '716'];
+  const catchmentDefs = [
+    { school: 'wz_hogwarts', color: '#c0394b', countries: ['826', '372'], note: 'Großbritannien und Irland', noteEn: 'Great Britain and Ireland' },
+    { school: 'wz_beauxbatons', color: '#4f8fe0', countries: ['250', '724', '620', '442', '056', '528'], note: 'Frankreich, Spanien, Portugal, Luxemburg, Belgien, Niederlande', noteEn: 'France, Spain, Portugal, Luxembourg, Belgium, the Netherlands' },
+    { school: 'wz_durmstrang', color: '#9a63c9', countries: ['578', '752', '246', '208', '352', '233', '428', '440', '616', '276', '040', '203', '703', '348', '642', '100', '688', '191', '070', '499', '807', '008', 'x-Kosovo', '705'], assumed: true, note: 'Nord-, Mittel- und Osteuropa (angenommen; im Kanon u. a. Bulgarien)', noteEn: 'Northern, central and eastern Europe (assumed; canon includes Bulgaria)' },
+    { school: 'wz_ilvermorny', color: '#2aa198', countries: ['840', '124', '484', '320', '084', '340', '222', '558', '188', '591', '192', '332', '214', '388', '044', '630', '780'], note: 'Nordamerika (Mittelamerika und Karibik angenommen)', noteEn: 'North America (Central America and the Caribbean assumed)' },
+    { school: 'wz_castelobruxo', color: '#6cbf4a', countries: ['032', '068', '076', '152', '170', '218', '328', '600', '604', '740', '858', '862', '238'], note: 'Südamerika', noteEn: 'South America' },
+    { school: 'wz_mahoutokoro', color: '#e57fa8', countries: ['392'], note: 'Japan', noteEn: 'Japan' },
+    { school: 'wz_uagadou', color: '#e8a33d', countries: AFRICA, note: 'ganz Afrika', noteEn: 'all of Africa' },
+    { school: 'wz_koldovstoretz', color: '#9fd0f0', countries: ['643', '112', '804', '498'], assumed: true, note: 'Russland (Belarus, Ukraine, Moldau angenommen)', noteEn: 'Russia (Belarus, Ukraine, Moldova assumed)' }
+  ];
+  const catchments = lang => catchmentDefs.map(c => ({ school: c.school, color: c.color, countries: c.countries.slice(), assumed: !!c.assumed, note: lang === 'en' ? c.noteEn : c.note }));
 
   const MONTHS = {
     de: ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'],
@@ -234,6 +268,6 @@
     id: 'wizarding', builtin: true, type: 'globe', geometry: 'globe', theme: 'wizard', canonId: 'canon-wizarding',
     name: { de: 'Zaubererwelt', en: 'Wizarding World' },
     yearFmt: { de: { neg: 'v. Chr.', pos: '' }, en: { neg: 'BC', pos: '' } },
-    plainYears: true, ll, toLonLat, canonTimeline
+    plainYears: true, ll, toLonLat, canonTimeline, catchments, _plans: plans
   };
 })();

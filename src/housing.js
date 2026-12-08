@@ -9,7 +9,7 @@
       kinds: { ship: 'Raumschiff', house: 'Haus', base: 'Basis', station: 'Station', vehicle: 'Fahrzeug', school: 'Schule / Burg', other: 'Sonstiges' }, kind: 'Art',
       props: 'Eigenschaften', name: 'Name', owners: 'Besitzer', place: 'Ort', noPlace: '– kein Ort –', desc: 'Beschreibung', del: 'Löschen',
       delQ: n => `„${n}“ mit allen Decks und Räumen löschen?`, deck: 'Deck / Etage', addDeck: '＋ Deck', deckSet: 'Deck-Einstellungen', cols: 'Breite (Felder)', rows: 'Höhe (Felder)', unit: '1 Feld =',
-      img: 'Grundriss-Bild', imgUp: '🖼 Bild als Vorlage', imgDel: 'Bild entfernen', opacity: 'Deckkraft', fit: 'Raster ans Bild anpassen', delDeck: 'Deck löschen', delDeckQ: n => `Deck „${n}“ mit allen Räumen löschen?`,
+      img: 'Grundriss-Bild', imgUp: '🖼 Bild als Vorlage', imgDel: 'Bild entfernen', opacity: 'Deckkraft', mapStyle: 'Kartenansicht (Bild voll, Räume als unsichtbare Zonen)', fit: 'Raster ans Bild anpassen', delDeck: 'Deck löschen', delDeckQ: n => `Deck „${n}“ mit allen Räumen löschen?`,
       rooms: 'Räume', noRooms: 'Noch keine Räume. Mit „▭ Raum“ ein Rechteck aufziehen oder mit „📍 Markierung“ einen Raum auf dem Bild markieren.',
       room: 'Raum', color: 'Farbe', furnishing: 'Einrichtung', items: 'Gegenstände', itemName: 'Gegenstand', itemNote: 'Notiz', addItem: '＋ Gegenstand', notes: 'Notizen',
       areas: 'Flächen', area: (q, i) => `Fläche ${i + 1}: x ${q[0]}, y ${q[1]}, ${q[2]}×${q[3]}`, pin: 'Markierung', delRoom: 'Raum löschen', delRoomQ: n => `Raum „${n}“ löschen?`,
@@ -24,7 +24,7 @@
       kinds: { ship: 'Starship', house: 'House', base: 'Base', station: 'Station', vehicle: 'Vehicle', school: 'School / castle', other: 'Other' }, kind: 'Kind',
       props: 'Properties', name: 'Name', owners: 'Owners', place: 'Location', noPlace: '– no location –', desc: 'Description', del: 'Delete',
       delQ: n => `Delete “${n}” with all decks and rooms?`, deck: 'Deck / floor', addDeck: '＋ Deck', deckSet: 'Deck settings', cols: 'Width (cells)', rows: 'Height (cells)', unit: '1 cell =',
-      img: 'Floor plan image', imgUp: '🖼 Image as template', imgDel: 'Remove image', opacity: 'Opacity', fit: 'Fit grid to image', delDeck: 'Delete deck', delDeckQ: n => `Delete deck “${n}” with all rooms?`,
+      img: 'Floor plan image', imgUp: '🖼 Image as template', imgDel: 'Remove image', opacity: 'Opacity', mapStyle: 'Map view (full image, rooms as invisible zones)', fit: 'Fit grid to image', delDeck: 'Delete deck', delDeckQ: n => `Delete deck “${n}” with all rooms?`,
       rooms: 'Rooms', noRooms: 'No rooms yet. Drag a rectangle with “▭ Room” or mark a room on the image with “📍 Pin”.',
       room: 'Room', color: 'Color', furnishing: 'Furnishing', items: 'Items', itemName: 'Item', itemNote: 'Note', addItem: '＋ Item', notes: 'Notes',
       areas: 'Areas', area: (q, i) => `Area ${i + 1}: x ${q[0]}, y ${q[1]}, ${q[2]}×${q[3]}`, pin: 'Pin', delRoom: 'Delete room', delRoomQ: n => `Delete room “${n}”?`,
@@ -64,9 +64,21 @@
     const w2s = (x, y) => ({ x: W / 2 + (x - st.view.x) * st.view.z, y: Hh / 2 + 25 + (y - st.view.y) * st.view.z });
     const s2w = (x, y) => ({ x: st.view.x + (x - W / 2) / st.view.z, y: st.view.y + (y - Hh / 2 - 25) / st.view.z });
     function img(src) {
-      let im = imgs.get(src); if (!im) { im = new Image(); im.onload = () => draw(); im.src = src; imgs.set(src, im); }
+      let im = imgs.get(src);
+      if (!im) {
+        im = new Image(); imgs.set(src, im);
+        im.onload = () => {
+          if (/\.svg$/i.test(src)) { // mitgelieferte Karten: einmal rastern, damit Ziehen/Zoomen flüssig bleibt
+            const w = Math.min(4096, im.naturalWidth * 1.5 || 3072), h = Math.round(w * (im.naturalHeight || 1) / (im.naturalWidth || 1));
+            const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h); c.complete = true; c.naturalWidth = w; imgs.set(src, c);
+          }
+          draw();
+        };
+        im.src = src;
+      }
       return im.complete && im.naturalWidth ? im : null;
     }
+    const mapStyle = d => d.style === 'map' && d.image;
     function draw() {
       if (wrap.hidden) return;
       if (!W) resize();
@@ -79,7 +91,8 @@
       ctx.setTransform(DPR * z, 0, 0, DPR * z, DPR * o.x, DPR * o.y);
       // Fläche + Bild
       ctx.fillStyle = '#ece6d6'; ctx.fillRect(0, 0, d.cols, d.rows);
-      if (d.image) { const im = img(d.image.src); if (im) { ctx.globalAlpha = d.imageOpacity; ctx.drawImage(im, 0, 0, d.cols, d.rows); ctx.globalAlpha = 1; } }
+      if (d.image) { const im = img(d.image.src); if (im) { ctx.globalAlpha = mapStyle(d) ? 1 : d.imageOpacity; ctx.drawImage(im, 0, 0, d.cols, d.rows); ctx.globalAlpha = 1; } }
+      if (mapStyle(d)) { drawMapRooms(d, z); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); return; }
       // Raster
       if (z > 6) {
         ctx.strokeStyle = d.image ? 'rgba(40,40,60,0.18)' : 'rgba(40,40,60,0.14)'; ctx.lineWidth = 1 / z; ctx.beginPath();
@@ -130,6 +143,45 @@
       // Status
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
       if (st.hover) { const T = L(); ctx.font = '12px "Segoe UI", Arial'; ctx.fillStyle = 'rgba(0,0,0,0.55)'; const s = T.cell(st.hover[0], st.hover[1]) + (d.unit ? ' · 1 = ' + d.unit : ''); const w = ctx.measureText(s).width + 14; ctx.fillRect(W - w - 8, Hh - 28, w, 20); ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(s, W - w - 1, Hh - 18); }
+    }
+    // Kartenstil (gezeichnete Karte): Räume nur als Zonen, Hervorhebung beim Darüberfahren, Beschriftung wie in einem Spiel
+    function drawMapRooms(d, z) {
+      const rooms = previewRooms(d), editing = canEdit() && st.tool !== 'select';
+      const hov = st.hover ? roomAt(st.hover[0] + 0.5, st.hover[1] + 0.5) : null;
+      if (editing && z > 6) { ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 1 / z; ctx.beginPath(); for (let x = 0; x <= d.cols; x++) { ctx.moveTo(x, 0); ctx.lineTo(x, d.rows); } for (let y = 0; y <= d.rows; y++) { ctx.moveTo(0, y); ctx.lineTo(d.cols, y); } ctx.stroke(); }
+      const outline = (r, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w / z; ctx.beginPath(); for (const [x1, y1, x2, y2] of H.wallsOf(r)) { ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); } ctx.stroke(); };
+      for (const r of rooms) {
+        const sel = r.id === st.rid, hv = hov && hov.id === r.id;
+        if (sel || hv) { ctx.fillStyle = sel ? 'rgba(243,210,122,0.22)' : 'rgba(255,240,200,0.14)'; for (const [x, y, w, h] of r.rects) ctx.fillRect(x, y, w, h); }
+        if (sel) { ctx.shadowColor = '#f3d27a'; ctx.shadowBlur = 12; outline(r, '#f3d27a', 3); ctx.shadowBlur = 0; }
+        else if (hv) outline(r, 'rgba(243,210,122,0.85)', 2);
+        else if (editing || canEdit()) { ctx.setLineDash([4 / z, 4 / z]); outline(r, 'rgba(255,255,255,0.18)', 1); ctx.setLineDash([]); }
+        if (sel && canEdit() && st.tool === 'select') { ctx.fillStyle = '#f3d27a'; for (const e of edgesOf(r)) { const t = 5 / z, m = e.horiz ? [(e.a + e.b) / 2, e.pos] : [e.pos, (e.a + e.b) / 2]; ctx.fillRect(m[0] - (e.horiz ? 3 * t : t), m[1] - (e.horiz ? t : 3 * t), e.horiz ? 6 * t : 2 * t, e.horiz ? 2 * t : 6 * t); } }
+      }
+      // Beschriftungen: Name in der größten Fläche, Platz sparen bei kleinen Räumen
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      const boxes = [];
+      const order = rooms.slice().sort((a, b) => (b.id === st.rid) - (a.id === st.rid) || H.areaOf(b) - H.areaOf(a));
+      for (const r of order) {
+        let at, maxW;
+        if (r.rects.length) { const bg = r.rects.slice().sort((a, b) => b[2] * b[3] - a[2] * a[3])[0]; at = [bg[0] + bg[2] / 2, bg[1] + bg[3] / 2]; maxW = Math.max(bg[2], 6); }
+        else if (r.pin) { at = [r.pin[0], r.pin[1] - 0.9]; maxW = 8; }
+        else continue;
+        if (r.pin) { const [px, py] = r.pin, k = Math.max(6 / z, 0.3); ctx.fillStyle = '#f3d27a'; ctx.strokeStyle = '#2a1d10'; ctx.lineWidth = 1.5 / z; ctx.beginPath(); ctx.moveTo(px, py - k); ctx.lineTo(px + k, py); ctx.lineTo(px, py + k); ctx.lineTo(px - k, py); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+        const px = Math.max(11, Math.min(16, 11 + z * 0.15)) / z;
+        ctx.font = `600 ${px}px "Palatino Linotype", "Book Antiqua", Georgia, serif`;
+        let tx = r.name.replace(/\s*\((\d\.|[0-9]+\w*)[^)]*\)\s*$/, ''), w = ctx.measureText(tx).width;
+        let lines = [tx];
+        if (w > maxW * 0.95) { const parts = tx.split(' '); if (parts.length > 1) { let a = '', bL = []; for (const p of parts) { if (ctx.measureText((a + ' ' + p).trim()).width <= maxW * 0.95 || !a) a = (a + ' ' + p).trim(); else { bL.push(a); a = p; } } bL.push(a); lines = bL.slice(0, 3); } }
+        const lw = Math.max(...lines.map(l => ctx.measureText(l).width)), lh = px * 1.15, bx = [at[0] - lw / 2, at[1] - lh * lines.length / 2, at[0] + lw / 2, at[1] + lh * lines.length / 2];
+        if (r.id !== st.rid && (lw > maxW * 1.6 || boxes.some(q => !(bx[2] < q[0] || bx[0] > q[2] || bx[3] < q[1] || bx[1] > q[3])))) continue;
+        boxes.push(bx);
+        lines.forEach((l, i) => { const y = at[1] + (i - (lines.length - 1) / 2) * lh; ctx.lineWidth = px * 0.32; ctx.strokeStyle = 'rgba(15,10,20,0.9)'; ctx.strokeText(l, at[0], y); ctx.fillStyle = r.id === st.rid || (hov && hov.id === r.id) ? '#ffe7a3' : '#f6ecd4'; ctx.fillText(l, at[0], y); });
+      }
+      const dr = st.drag;
+      if (dr && dr.kind === 'rect' && dr.r) { ctx.fillStyle = 'rgba(243,210,122,0.18)'; ctx.strokeStyle = '#f3d27a'; ctx.lineWidth = 2 / z; ctx.fillRect(...dr.r); ctx.strokeRect(...dr.r); }
+      // Tooltip mit Raumname unten links
+      if (hov) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.font = '600 13px "Palatino Linotype", Georgia, serif'; const tw = ctx.measureText(hov.name).width + 18; ctx.fillStyle = 'rgba(20,14,28,0.88)'; ctx.fillRect(10, Hh - 36, tw, 26); ctx.strokeStyle = '#8a6a2e'; ctx.lineWidth = 1; ctx.strokeRect(10.5, Hh - 35.5, tw - 1, 25); ctx.fillStyle = '#f3d27a'; ctx.textAlign = 'left'; ctx.fillText(hov.name, 19, Hh - 23); }
     }
     // beim Ziehen eine Vorschau statt der echten Daten zeichnen
     function previewRooms(d) { return st.drag && st.drag.preview ? st.drag.preview : d.rooms; }
@@ -291,6 +343,7 @@
           <label>${esc(T.unit)}<input id="dkUnit" value="${esc(d.unit)}" placeholder="1 m" ${dis}></label>
           <div class="hs-sub">${esc(T.img)}</div>
           ${ed ? `<div class="row"><button id="dkImgBtn">${T.imgUp}</button>${d.image ? `<button id="dkImgDel" class="danger">${esc(T.imgDel)}</button>` : ''}<input type="file" id="dkImgFile" accept="image/*" hidden></div>` : ''}
+          ${d.image ? `<label class="chk"><input type="checkbox" id="dkMap" ${d.style === 'map' ? 'checked' : ''} ${dis}> ${esc(T.mapStyle)}</label>` : ''}
           ${d.image ? `<label>${esc(T.opacity)}<input id="dkOp" type="range" min="0.1" max="1" step="0.05" value="${d.imageOpacity}" ${dis}></label>${ed ? `<button id="dkFit">${esc(T.fit)}</button>` : ''}` : ''}
           ${ed && h.decks.length > 1 ? `<button id="dkDel" class="danger">🗑 ${esc(T.delDeck)}</button>` : ''}
         </details>
@@ -347,6 +400,7 @@
       on('dkCols', 'onchange', e => change(() => { H.applyDeck(d, { cols: +e.target.value }); st.fitted = null; }));
       on('dkRows', 'onchange', e => change(() => { H.applyDeck(d, { rows: +e.target.value }); st.fitted = null; }));
       on('dkUnit', 'onchange', e => change(() => { d.unit = e.target.value.slice(0, 60); }, true));
+      on('dkMap', 'onchange', e => change(() => { d.style = e.target.checked ? 'map' : 'plan'; }, true));
       on('dkOp', 'oninput', e => { d.imageOpacity = +e.target.value; draw(); });
       on('dkOp', 'onchange', e => change(() => { d.imageOpacity = +e.target.value; }, true));
       on('dkImgBtn', 'onclick', () => $('dkImgFile').click());
