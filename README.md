@@ -41,9 +41,18 @@ Installiere nicht nach `C:\Programme`, sonst weicht die App auf `%APPDATA%` aus.
 ### Welten
 
 - **Star Wars ★** ist eingebaut, mit über 230 Systemen, Sonnen, Monden, Stationen, 13 Hyperraumrouten, Sektoren, den Regionen von Tiefkern bis Unbekannte Regionen und 18 Zeitaltern vom Großen Galaktischen Krieg (3681 VSY) bis zur Endgültigen Ordnung (35 NSY). Sieben davon decken die SWTOR-Zeit ab (Legends; Jahreszahlen angenähert). Die Kanon-Zeitlinie ist schreibgeschützt; *Kopieren* erzeugt eine bearbeitbare Version.
+- **Zaubererwelt ★** (Fan-Preset für Rollenspiele im Harry-Potter-Universum) ist ebenfalls eingebaut:
+  - drehbarer **3D-Globus** mit echten Kontinenten (Natural Earth, gemeinfrei): Ziehen dreht die Erde, das Mausrad zoomt zum Mauszeiger
+  - eigenes Design in Weinrot und Gold
+  - alle acht Zauberschulen der Lore (Hogwarts, Beauxbatons, Durmstrang, Ilvermorny, Castelobruxo, Mahoutokoro, Uagadou, Koldovstoretz) und wichtige Orte wie das Zaubereiministerium, die Winkelgasse, Hogsmeade, Askaban und MACUSA; geheime Orte sind als Vermutung markiert
+  - Fraktionen (Ministerium, Orden des Phönix, Todesser, Grindelwalds Anhänger …) und Zeitalter von der Gründung von Hogwarts (990) bis 2017, mit gregorianischem Kalender ab dem 1. September 1991
+  - zu jeder Schule ein **schematischer Grundriss** im Housing (Hogwarts mit Ländereien, Kerkern, Erdgeschoss, oberen Stockwerken und Türmen). Die Pläne sind eigene Entwürfe nach den Beschreibungen in den Büchern – keine offiziellen Karten. Ein eigenes Bild kannst du im Housing über *🖼 Bild als Vorlage* unterlegen.
+  - **Doppelklick** auf eine Schule am Globus (oder der Knopf *🏰 Grundriss ansehen* rechts) öffnet ihren Grundriss.
+  - Wie bei Star Wars ist der Kanon schreibgeschützt; *Kopieren* erzeugt deine eigene Kampagne. ChatGPT setzt Orte dort mit `lat`/`lon` (Erdkoordinaten).
 - **＋ Welt** legt eine eigene Welt an:
   - **Sci-Fi:** Galaxie-Hintergrund mit Sonnen, Planeten, Monden und Stationen
   - **Fantasy:** Pergamentkarte mit Hauptstädten, Städten, Dörfern, Festungen und Wahrzeichen
+  - **Erde:** drehbarer 3D-Globus mit echten Kontinenten, für Rollenspiele auf unserer Welt
 - Das Design passt sich automatisch an den Welttyp an.
 - **Kartenbild:** Unter *Einstellungen → Aktuelle Welt → Kartenbild* kannst du für eigene Welten ein Bild hochladen (z. B. einen gezeichneten Kontinent). Es liegt unter Grenzen, Orten und Routen; Deckkraft, Größe und Lage sind einstellbar. Transparente PNGs bleiben transparent. Das Bild wird verkleinert (max. 4096 px) in der Welt-Datei gespeichert.
 - **Welt löschen:** über ⚙ in der Kopfzeile → *Welt löschen* oder unten in den Welt-Einstellungen (nur Admins, löscht auch alle Zeitlinien der Welt).

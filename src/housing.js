@@ -6,7 +6,7 @@
   const TXT = {
     de: {
       tab: 'Housing', none: 'In dieser Zeitlinie gibt es noch kein Raumschiff, Haus oder Basis.', create: 'Neu anlegen', newName: 'Name (z. B. dein Raumschiff)',
-      kinds: { ship: 'Raumschiff', house: 'Haus', base: 'Basis', station: 'Station', vehicle: 'Fahrzeug', other: 'Sonstiges' }, kind: 'Art',
+      kinds: { ship: 'Raumschiff', house: 'Haus', base: 'Basis', station: 'Station', vehicle: 'Fahrzeug', school: 'Schule / Burg', other: 'Sonstiges' }, kind: 'Art',
       props: 'Eigenschaften', name: 'Name', owners: 'Besitzer', place: 'Ort', noPlace: '– kein Ort –', desc: 'Beschreibung', del: 'Löschen',
       delQ: n => `„${n}“ mit allen Decks und Räumen löschen?`, deck: 'Deck / Etage', addDeck: '＋ Deck', deckSet: 'Deck-Einstellungen', cols: 'Breite (Felder)', rows: 'Höhe (Felder)', unit: '1 Feld =',
       img: 'Grundriss-Bild', imgUp: '🖼 Bild als Vorlage', imgDel: 'Bild entfernen', opacity: 'Deckkraft', fit: 'Raster ans Bild anpassen', delDeck: 'Deck löschen', delDeckQ: n => `Deck „${n}“ mit allen Räumen löschen?`,
@@ -21,7 +21,7 @@
     },
     en: {
       tab: 'Housing', none: 'This timeline has no ship, house or base yet.', create: 'Create', newName: 'Name (e.g. your ship)',
-      kinds: { ship: 'Starship', house: 'House', base: 'Base', station: 'Station', vehicle: 'Vehicle', other: 'Other' }, kind: 'Kind',
+      kinds: { ship: 'Starship', house: 'House', base: 'Base', station: 'Station', vehicle: 'Vehicle', school: 'School / castle', other: 'Other' }, kind: 'Kind',
       props: 'Properties', name: 'Name', owners: 'Owners', place: 'Location', noPlace: '– no location –', desc: 'Description', del: 'Delete',
       delQ: n => `Delete “${n}” with all decks and rooms?`, deck: 'Deck / floor', addDeck: '＋ Deck', deckSet: 'Deck settings', cols: 'Width (cells)', rows: 'Height (cells)', unit: '1 cell =',
       img: 'Floor plan image', imgUp: '🖼 Image as template', imgDel: 'Remove image', opacity: 'Opacity', fit: 'Fit grid to image', delDeck: 'Delete deck', delDeckQ: n => `Delete deck “${n}” with all rooms?`,
@@ -377,6 +377,6 @@
       on('hsRoomDel', 'onclick', delRoom);
     }
     window.addEventListener('resize', () => { if (!wrap.hidden) { resize(); draw(); } });
-    return { render, draw, key, reset: () => { st.hid = null; st.did = null; st.rid = null; st.fitted = null; } };
+    return { render, draw, key, reset: () => { st.hid = null; st.did = null; st.rid = null; st.fitted = null; }, open: id => { st.hid = id; st.did = null; st.rid = null; st.fitted = null; render(); draw(); } };
   };
 })();

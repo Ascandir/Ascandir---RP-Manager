@@ -96,10 +96,11 @@ const loginAttempts = new Map();
 const sandbox = { window: {}, navigator: { language: 'de' }, console };
 sandbox.window.window = sandbox.window;
 vm.createContext(sandbox);
-for (const f of ['i18n.js', 'worlds/starwars-atlas.js', 'worlds/starwars.js', 'worlds/starwars-facts.js', 'travel.js']) {
+for (const f of ['i18n.js', 'worlds/starwars-atlas.js', 'worlds/starwars.js', 'worlds/starwars-facts.js', 'worlds/wizarding.js', 'travel.js']) {
   vm.runInContext(fs.readFileSync(path.join(SRC_DIR, f), 'utf8'), sandbox, { filename: f });
 }
 const SW = sandbox.window.IAM_WORLDS.starwars;
+const WZ = sandbox.window.IAM_WORLDS.wizarding;
 const I18N = sandbox.window.I18N;
 const TRAVEL = sandbox.window.IAM_TRAVEL;
 
@@ -179,13 +180,13 @@ function listJson(dir) {
 let VIEWER = { admin: true };   // wird pro API-Aufruf gesetzt (synchron)
 function allWorlds(lang, viewer = VIEWER) {
   const tls = allTimelines(lang, viewer);
-  return [{ id: 'starwars', name: SW.name[lang] || SW.name.de, type: 'scifi', builtin: true }]
+  return [{ id: 'starwars', name: SW.name[lang] || SW.name.de, type: 'scifi', builtin: true }, { id: 'wizarding', name: WZ.name[lang] || WZ.name.de, type: 'globe', builtin: true }]
     .concat(listJson('worlds').map(w => ({ id: w.id, name: w.name, type: w.type, builtin: false, yearFmt: w.yearFmt })))
     .filter(w => viewer.admin || canView(viewer, w.id, null) || tls.some(t => t.world === w.id));
 }
 function allTimelines(lang, viewer = VIEWER) {
   const canon = SW.canonTimeline(lang);
-  return [canon].concat(listJson('timelines').map(t => { t.world ||= 'starwars'; t.routes ||= []; return t; }))
+  return [canon, WZ.canonTimeline(lang)].concat(listJson('timelines').map(t => { t.world ||= 'starwars'; t.routes ||= []; return t; }))
     .filter(t => canView(viewer, t.world, t.id, !!t.readonly));
 }
 function findTimeline(q, lang) {
@@ -197,6 +198,7 @@ function findTimeline(q, lang) {
 function worldOf(tl, lang) { const ws = allWorlds(lang, { admin: true }); return ws.find(w => w.id === tl.world) || ws[0]; }
 function yearFmt(tl, lang) {
   if (tl.world === 'starwars' || !tl.world) return SW.yearFmt[lang] || SW.yearFmt.de;
+  if (tl.world === 'wizarding') return WZ.yearFmt[lang] || WZ.yearFmt.de;
   const w = listJson('worlds').find(x => x.id === tl.world); return (w && w.yearFmt) || { neg: '', pos: '' };
 }
 function fmtYear(y, f) { if (y == null || y === '') return null; y = Math.round(+y); if (y < 0 && f.neg) return `${-y} ${f.neg}`; if (y >= 0 && f.pos) return `${y} ${f.pos}`; return String(y); }
@@ -263,7 +265,9 @@ function placeInfo(tl, o, year, lang, snap) {
     grid: o.grid || (tl.world === 'starwars' && SW.gridOf ? SW.gridOf(o.x, o.y) : undefined), atlasOnly: o.atlas ? true : undefined,
     subsector: o.subsector || undefined,
     controlledBy: fac ? fac.name : (o.atlas ? undefined : null), description: o.desc || '', biome: o.biome ? I18N.t('biomes.' + o.biome) : null,
-    facts: o.facts || {}
+    facts: o.facts || {},
+    ...(isGlobeTl(tl) ? lonLatOf(o) : {}),
+    floorPlan: ((tl.housing || []).find(h => h && h.place === o.id) || {}).name || undefined
   };
 }
 // Galaxie-Atlas: weitere offizielle Systeme, die nicht in der Zeitlinie stehen
@@ -487,7 +491,7 @@ function wnText(t, lang, list, year, history, at) {
 // ---------------------------------------------------------------- Charaktere (tl.characters)
 const CHAR_TEXT = ['title', 'species', 'gender', 'age', 'homeworld', 'organization', 'master', 'location', 'status', 'appearance', 'personality', 'bio', 'abilities', 'knowledge', 'threads', 'notes'];
 const REL_KINDS = ['ally', 'enemy', 'family', 'contact', 'other'];
-const defCurrency = t => ((loadWorlds().find(w => w.id === (t.world || 'starwars')) || {}).type === 'fantasy' ? 'Gold' : 'Credits');
+const defCurrency = t => (t.world === 'wizarding' ? 'Galleonen' : (loadWorlds().find(w => w.id === (t.world || 'starwars')) || {}).type === 'fantasy' ? 'Gold' : 'Credits');
 // Inventar ändern: add/update per Name (qty oder qtyDelta), remove per Name; Menge <= 0 entfernt den Gegenstand
 function applyInventory(c, b) {
   c.inventory = c.inventory || [];
@@ -701,7 +705,10 @@ function eraForWrite(t, b, lang) {
   const e = eraAt(t, y); if (!e) throw Object.assign(new Error('no era at this year – create one with POST /api/v1/era'), { code: 400 });
   return e;
 }
-const TYPES = ['sun', 'planet', 'moon', 'station', 'capital', 'city', 'village', 'fortress', 'landmark'];
+const TYPES = ['sun', 'planet', 'moon', 'station', 'capital', 'city', 'village', 'fortress', 'landmark', 'school'];
+// Globus-Welten (Zaubererwelt, eigene Erd-Welten): x = (Länge + 180) · 10, y = (90 − Breite) · 10
+const isGlobeTl = t => (t.world || 'starwars') === 'wizarding' || (loadWorlds().find(w => w.id === t.world) || {}).type === 'globe';
+const lonLatOf = o => ({ lon: Math.round((o.x / 10 - 180) * 100) / 100, lat: Math.round((90 - o.y / 10) * 100) / 100 });
 async function apiWrite(req, res, url, parts) {
   if (READONLY) return send(res, 403, { error: 'read-only' });
   // Schreibrechte kommen vom Betrachter: Master-Token (IAM_API_TOKEN), persönlicher Token oder angemeldeter Benutzer
@@ -754,9 +761,14 @@ async function apiWrite(req, res, url, parts) {
     if (b.newName) o.name = b.newName;
     if (b.type && TYPES.includes(b.type)) o.type = b.type;
     if (b.orbits !== undefined) { const p = b.orbits ? byName(b.orbits) : null; if (b.orbits && !p) return send(res, 404, { error: 'orbits: place not found' }); o.parent = p ? p.id : null; if (p) { o.x = p.x; o.y = p.y; o.region = o.region || p.region; o.sector = o.sector || p.sector; } }
-    if (b.near) { const p = byName(b.near); if (!p) return send(res, 404, { error: 'near: place not found' }); const a = Math.random() * Math.PI * 2, d = +b.distance || 40; o.x = Math.round(p.x + Math.cos(a) * d); o.y = Math.round(p.y + Math.sin(a) * d); o.region = o.region || p.region; o.sector = o.sector || p.sector; }
+    if (b.near) { const p = byName(b.near); if (!p) return send(res, 404, { error: 'near: place not found' }); const a = Math.random() * Math.PI * 2, d = +b.distance || (isGlobeTl(t) ? 3 : 40); o.x = Math.round(p.x + Math.cos(a) * d); o.y = Math.round(p.y + Math.sin(a) * d); o.region = o.region || p.region; o.sector = o.sector || p.sector; }
     if (b.grid && /^[A-Za-z]\d{1,2}$/.test(b.grid)) { o.x = Math.round((b.grid.toUpperCase().charCodeAt(0) - 64.5) * 100 + (Math.random() - 0.5) * 60); o.y = Math.round((+b.grid.slice(1) - 0.5) * 100 + (Math.random() - 0.5) * 60); }
     if (b.x != null) o.x = Math.round(+b.x); if (b.y != null) o.y = Math.round(+b.y);
+    if (b.lat != null || b.lon != null) {
+      const lat = Number(b.lat), lon = Number(b.lon);
+      if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180)) return send(res, 400, { error: 'lat (-90…90) und lon (-180…180) als Zahlen angeben / give lat and lon as numbers' });
+      o.x = Math.round((lon + 180) * 100) / 10; o.y = Math.round((90 - lat) * 100) / 10;
+    }
     for (const k of ['region', 'sector', 'biome']) if (b[k] !== undefined) o[k] = b[k] || null;
     if (b.description !== undefined) o.desc = b.description;
     const f = yearFmt(t, lang);
@@ -769,7 +781,7 @@ async function apiWrite(req, res, url, parts) {
         else if (v === null || v === '') delete o.facts[k]; else o.facts[k] = String(v);
       }
     }
-    if (created && !b.orbits && !b.near && !b.grid && b.x == null) { o.x = 1150; o.y = 950; }
+    if (created && !b.orbits && !b.near && !b.grid && b.x == null && b.lat == null) { if (isGlobeTl(t)) { o.x = 1800; o.y = 400; } else { o.x = 1150; o.y = 950; } }
     saveTimeline(t); return send(res, created ? 201 : 200, { ok: true, created, place: o });
   }
   if (ep === 'place' && req.method === 'DELETE') {
@@ -1429,8 +1441,8 @@ const MCP_TOOLS = [
     run: (a, v) => internalCall('GET', '/api/v1/travel', { from: a.from, to: a.to, via: a.via || [], class: a.hyperdrive_class, stay: a.stay_hours, timeline: a.timeline, year: a.year, lang: a.lang, format: 'text' }, null, v) },
   // schreibend
   { name: 'copy_timeline', title: 'Zeitlinie kopieren', description: 'Kopiert eine Zeitlinie (leer = Kanon) als neue, bearbeitbare Zeitlinie.', inputSchema: S({ from: str('Quelle'), name: str('Name der neuen Zeitlinie') }, ['name']), run: a => internalCall('POST', '/api/v1/timeline/copy', {}, a) },
-  { name: 'upsert_place', title: 'Ort anlegen/ändern', description: 'Legt einen Ort an oder ändert ihn (nur eigene Zeitlinien). Position über near (bei Ort X), orbits (umkreist X) oder grid (z.B. R16).',
-    inputSchema: S({ timeline: TL, name: str('Name'), newName: str('Neuer Name'), type: { type: 'string', enum: ['sun', 'planet', 'moon', 'station', 'capital', 'city', 'village', 'fortress', 'landmark'] }, near: str('In der Nähe dieses Ortes'), orbits: str('Umkreist diesen Ort'), grid: str('Rasterfeld'), region: str('Region-Schlüssel, z.B. outerrim'), sector: str('Sektor'),
+  { name: 'upsert_place', title: 'Ort anlegen/ändern', description: 'Legt einen Ort an oder ändert ihn (nur eigene Zeitlinien). Position über near (bei Ort X), orbits (umkreist X), grid (z.B. R16) oder – bei Globus-Welten wie der Zaubererwelt – lat/lon (echte Erdkoordinaten).',
+    inputSchema: S({ timeline: TL, name: str('Name'), newName: str('Neuer Name'), type: { type: 'string', enum: TYPES }, near: str('In der Nähe dieses Ortes'), lat: { type: 'number', description: 'Globus-Welten (z.B. Zaubererwelt): geografische Breite −90…90' }, lon: { type: 'number', description: 'Globus-Welten: geografische Länge −180…180' }, orbits: str('Umkreist diesen Ort'), grid: str('Rasterfeld'), region: str('Region-Schlüssel, z.B. outerrim'), sector: str('Sektor'),
       biome: str('desert, ice, ocean, forest, jungle, swamp, grassland, mountains, volcanic, city, neon, gas, barren, toxic, crystal, storm …'), description: str('Beschreibung (Zeilenumbrüche, **fett** erlaubt)'), existsFrom: YR, existsTo: YR,
       facts: { type: 'object', description: 'Eckdaten: pop, temp, climate, terrain, species, capital, notable, extra=[["Bezeichnung","Wert"]]; null löscht ein Feld' } }, ['timeline', 'name']),
     run: a => internalCall('POST', '/api/v1/place', {}, a) },
@@ -1501,7 +1513,7 @@ const MCP_TOOLS = [
   { name: 'get_housing', title: 'Housing lesen', description: 'Komplettes Objekt mit allen Decks und Räumen: Flächen im Raster ([x, y, Breite, Höhe], 0/0 = oben links), Beschreibung, Einrichtung, Gegenstände, Notizen. Vor Änderungen aufrufen.', ro: true,
     inputSchema: S({ timeline: TL, housing: str('Name oder id'), lang: LG }, ['timeline', 'housing']), run: (a, v) => internalCall('GET', '/api/v1/housing', { timeline: a.timeline, name: a.housing, lang: a.lang, format: 'text' }, null, v) },
   { name: 'upsert_housing', title: 'Housing anlegen/ändern', description: 'Raumschiff, Haus, Basis o.ä. anlegen oder ändern (nur angegebene Felder). Neu angelegte Objekte haben ein erstes Deck mit Raster 40×28. owners = Charakternamen, place = Ort der Karte.',
-    inputSchema: S({ timeline: TL, name: str('Name (Schlüssel), z.B. "Ebon Talon"'), newName: str('neuer Name'), kind: { type: 'string', enum: HOUSING.KINDS, description: 'ship = Raumschiff, house = Haus, base, station, vehicle, other' }, description: str('Beschreibung'), owners: { type: 'array', items: { type: 'string' }, description: 'Namen der Besitzer (Charaktere)' }, place: str('Ort, an dem es sich befindet (leer = keiner)') }, ['timeline', 'name']),
+    inputSchema: S({ timeline: TL, name: str('Name (Schlüssel), z.B. "Ebon Talon"'), newName: str('neuer Name'), kind: { type: 'string', enum: HOUSING.KINDS, description: 'ship = Raumschiff, house = Haus, base, station, vehicle, school = Schule/Burg, other' }, description: str('Beschreibung'), owners: { type: 'array', items: { type: 'string' }, description: 'Namen der Besitzer (Charaktere)' }, place: str('Ort, an dem es sich befindet (leer = keiner)') }, ['timeline', 'name']),
     run: a => internalCall('POST', '/api/v1/housing', {}, a) },
   { name: 'upsert_deck', title: 'Deck/Etage anlegen/ändern', description: 'Deck bzw. Etage anlegen oder ändern: Name, Rastergröße (cols × rows Felder), Maßeinheit (z.B. "1 m"), Deckkraft des Grundriss-Bildes.',
     inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Name oder id des Decks (neu, falls nicht vorhanden)'), newName: str('neuer Name'), cols: { type: 'number', description: 'Breite in Feldern (4–200)' }, rows: { type: 'number', description: 'Höhe in Feldern (4–200)' }, unit: str('z.B. "1 m" oder "1,5 m"'), imageOpacity: { type: 'number', description: '0–1' } }, ['timeline', 'housing', 'deck']),
@@ -1560,6 +1572,7 @@ const MCP_TOOLS = [
     run: a => internalCall(a.clear ? 'DELETE' : 'POST', '/api/v1/world/image', {}, a) }
 ];
 const MCP_INSTRUCTIONS = 'Ascandir RP-Manager: interaktive Karte (Star Wars u. eigene Welten) mit Zeitlinien, Zeitaltern, Fraktionen und Orten. ' +
+  'Eingebaut sind Star Wars (Kanon-Zeitlinie "canon") und die Zaubererwelt (Kanon-Zeitlinie "canon-wizarding", Erdkugel): Kanon-Zeitlinien sind schreibgeschützt – für eigene Änderungen zuerst eine Kopie anlegen. In Globus-Welten Orte mit lat/lon (echte Erdkoordinaten) setzen; get_place liefert lat/lon und floorPlan (Grundriss der Schule, siehe Housing-Werkzeuge). ' +
   'Der Kanon ist schreibgeschützt – Änderungen nur in eigenen Zeitlinien (vorher list_timelines oder copy_timeline). Jahre als "3640 BBY"/"4 ABY". ' +
   'Vor Änderungen den Stand mit get_place/get_state lesen. Beschreibungen kurz und ohne Präfixe. ' +
   'WICHTIG: Jede Zeitlinie kann feste Weltregeln haben (list_rules). Sie gelten immer, haben Vorrang vor allem anderen und werden zu Beginn mit list_rules oder get_summary gelesen; ändern nur auf ausdrücklichen Wunsch des Nutzers. ' +
@@ -1746,7 +1759,7 @@ const server = http.createServer(async (req, res) => {
       const fsize = f => { try { return fs.statSync(f).size; } catch { return 0; } };
       const du = d => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? du(path.join(d, e.name)) : fsize(path.join(d, e.name)); } catch { } return n; };
       const imgRe = /images\/([A-Za-z0-9_-]+\.(?:jpg|png|webp|gif))/g;
-      const worlds = [{ id: 'starwars', name: SW.name.de, file: null }].concat(listJson('worlds').map(w => ({ id: w.id, name: w.name, file: w._file })));
+      const worlds = [{ id: 'starwars', name: SW.name.de, file: null }, { id: 'wizarding', name: WZ.name.de, file: null }].concat(listJson('worlds').map(w => ({ id: w.id, name: w.name, file: w._file })));
       const out = [];
       for (const w of worlds) {
         if (!canView(who, w.id, null) && !allTimelines('de', who).some(t => (t.world || 'starwars') === w.id)) continue;

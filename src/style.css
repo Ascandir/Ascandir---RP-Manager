@@ -26,7 +26,31 @@ body[data-theme="fantasy"] {
   --accent2: #2c5a6a;
   --danger: #a01818;
 }
+body[data-theme="wizard"] {
+  --bar-bg: linear-gradient(#5e1a22, #3f1117);
+  --bar-bg2: linear-gradient(#3f1117, #5e1a22);
+  --font: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+  --bg: #0b0812;
+  --panel: #18121f;
+  --panel2: #221a2b;
+  --line: #4a3a2a;
+  --text: #efe3c8;
+  --dim: #b5a27f;
+  --accent: #d9ad4f;
+  --accent2: #8fb0d6;
+  --danger: #e0574d;
+}
 body { font-family: var(--font); font-size: 13px; color: var(--text); }
+body[data-theme="wizard"] #topbar, body[data-theme="wizard"] #timebar { color: #f6e7c4; border-color: #8a6a2e; }
+body[data-theme="wizard"] #topbar button, body[data-theme="wizard"] #topbar select,
+body[data-theme="wizard"] #timebar button, body[data-theme="wizard"] #timebar input { background: #4a141b; color: #f6e7c4; border-color: #8a6a2e; }
+body[data-theme="wizard"] #topbar button.active { background: #d9ad4f; color: #2a0d12; border-color: #d9ad4f; }
+body[data-theme="wizard"] .era-info #eraName, body[data-theme="wizard"] #yearInput { color: #f3d27a; }
+body[data-theme="wizard"] h3 { letter-spacing: .6px; color: #f3d27a; }
+body[data-theme="wizard"] .logo { background: radial-gradient(circle, #fff3d0 0 18%, #d9ad4f 40%, transparent 72%); box-shadow: 0 0 10px #d9ad4f; }
+body[data-theme="wizard"] button.primary, body[data-theme="wizard"] button.active { color: #2a0d12; }
+body[data-theme="wizard"] #tooltip { background: #1b1226ee; color: #efe3c8; border: 1px solid #8a6a2e; }
+body[data-theme="wizard"] .housing-link { margin: 6px 0 8px; }
 body[data-theme="fantasy"] #topbar, body[data-theme="fantasy"] #timebar { color: #f4e7c8; }
 body[data-theme="fantasy"] #topbar .dim, body[data-theme="fantasy"] #timebar .dim { color: #d9c49b; }
 body[data-theme="fantasy"] #topbar button, body[data-theme="fantasy"] #topbar select,

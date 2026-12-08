@@ -327,3 +327,32 @@ test('Chatverlauf: speichern mit Rollen, Textblock aufteilen, lesen, ersetzen, l
   const yes = await call('DELETE', '/api/v1/chatlog', { timeline: 'Haupt', all: true, confirm: 'Haupt' }, TOK.editor);
   assert.equal(yes.status, 200); assert.equal(yes.json.total, 0);
 });
+
+test('Zaubererwelt: eingebaute Globus-Welt, Kanon kopierbar, Orte per lat/lon, Grundrisse der Schulen', async () => {
+  const ws = await call('GET', '/api/v1/worlds', null, TOK.admin);
+  const wz = ws.json.find(w => w.id === 'wizarding'); assert.ok(wz && wz.builtin && wz.type === 'globe');
+  const hog = await call('GET', '/api/v1/place?timeline=canon-wizarding&name=Hogwarts', null, TOK.admin);
+  assert.strictEqual(hog.status, 200); assert.strictEqual(hog.json.type, 'school'); assert.strictEqual(hog.json.floorPlan, 'Hogwarts');
+  assert.ok(Math.abs(hog.json.lat - 57) < 0.01 && Math.abs(hog.json.lon + 4.9) < 0.01);
+  // Kanon ist schreibgeschützt
+  const ro = await call('POST', '/api/v1/place?timeline=canon-wizarding', { name: 'Neu' }, TOK.admin); assert.ok(ro.status >= 400);
+  // Kopie anlegen, Ort mit Erdkoordinaten setzen
+  const cp = await call('POST', '/api/v1/timeline/copy', { from: 'canon-wizarding', name: 'Mein Hogwarts-RP' }, TOK.admin); assert.strictEqual(cp.status, 201);
+  const add = await call('POST', '/api/v1/place?timeline=' + encodeURIComponent(cp.json.id), { name: 'Fuchsbau', type: 'village', lat: 50.7, lon: -3.25 }, TOK.admin);
+  assert.ok(add.status === 201, add.text);
+  const got = await call('GET', '/api/v1/place?timeline=' + encodeURIComponent(cp.json.id) + '&name=Fuchsbau', null, TOK.admin);
+  assert.ok(Math.abs(got.json.lat - 50.7) < 0.01 && Math.abs(got.json.lon + 3.25) < 0.01);
+  const bad = await call('POST', '/api/v1/place?timeline=' + encodeURIComponent(cp.json.id), { name: 'X', lat: 95, lon: 0 }, TOK.admin); assert.strictEqual(bad.status, 400);
+  // alle acht Schulen haben einen Grundriss; Räume liegen im Raster und überlappen nicht
+  global.window = global; require('../src/worlds/wizarding.js'); const H = require('../src/housing-core.js');
+  const tl = global.window.IAM_WORLDS.wizarding.canonTimeline('de');
+  const schools = tl.objects.filter(o => o.type === 'school'); assert.strictEqual(schools.length, 8);
+  for (const s of schools) assert.ok(tl.housing.some(h => h.place === s.id), 'Grundriss fehlt: ' + s.name);
+  for (const h of H.normalize(JSON.parse(JSON.stringify(tl.housing)))) for (const d of h.decks) {
+    const seen = new Map();
+    for (const r of d.rooms) for (const [x, y, w, hh] of r.rects) {
+      assert.ok(x >= 0 && y >= 0 && x + w <= d.cols && y + hh <= d.rows, `${h.name}/${r.name} ragt aus dem Raster`);
+      for (let i = x; i < x + w; i++) for (let j = y; j < y + hh; j++) { const k = i + ',' + j, o = seen.get(k); assert.ok(!o || o === r.id, `${h.name}: ${r.name} überlappt ${o}`); seen.set(k, r.id); }
+    }
+  }
+});

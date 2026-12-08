@@ -7,7 +7,7 @@
    Koordinaten: ganze Rasterfelder, x nach rechts, y nach unten, 0/0 = oben links. Keine Abhängigkeiten. */
 (function (root) {
   'use strict';
-  const KINDS = ['ship', 'house', 'base', 'station', 'vehicle', 'other'];
+  const KINDS = ['ship', 'house', 'base', 'station', 'vehicle', 'school', 'other'];
   const LIMITS = { housing: 100, decks: 20, rooms: 300, rects: 40, items: 200, cols: 200, rows: 200, name: 100, text: 20000, short: 500 };
   const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
   const COLORS = ['#c9b38a', '#9fb8c9', '#b7c99f', '#d1a3a3', '#c2a9d1', '#d6c27a', '#9fc9bd', '#c9a77a', '#a9b0bd', '#d1b3c4'];

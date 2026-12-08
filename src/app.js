@@ -5,6 +5,7 @@
   'use strict';
   const { t } = window.I18N;
   const SW = window.IAM_WORLDS.starwars;
+  const WZ = window.IAM_WORLDS.wizarding, EARTH = window.IAM_EARTH;
   const GEO = SW.GEO; // Galaxie-Form (auch für eigene Sci-Fi-Welten)
   const $ = s => document.querySelector(s);
   const $$ = s => Array.from(document.querySelectorAll(s));
@@ -23,7 +24,8 @@
   // ------------------------------------------------------------- Welttypen
   const WORLD_TYPES = {
     scifi: { types: ['sun', 'planet', 'moon', 'station'], child: ['moon', 'station'], order: { sun: 0, planet: 1, moon: 2, station: 3 } },
-    fantasy: { types: ['capital', 'city', 'village', 'fortress', 'landmark'], child: [], order: { capital: 0, city: 1, fortress: 2, village: 3, landmark: 4 } }
+    fantasy: { types: ['capital', 'city', 'village', 'fortress', 'landmark'], child: [], order: { capital: 0, city: 1, fortress: 2, village: 3, landmark: 4 } },
+    globe: { types: ['school', 'capital', 'city', 'village', 'fortress', 'landmark'], child: [], order: { school: 0, capital: 1, city: 2, fortress: 3, village: 4, landmark: 5 } }
   };
   const FANTASY_SIZE = { w: 2300, h: 1700 };
   const GERMAN_REGION = { 'Tiefkern': 'deepcore', 'Kern': 'core', 'Kolonien': 'colonies', 'Innerer Rand': 'innerrim', 'Expansionsregion': 'expansion', 'Mittlerer Rand': 'midrim', 'Äußerer Rand': 'outerrim', 'Wilder Raum': 'wildspace', 'Unbekannte Regionen': 'unknown', 'Huttenraum': 'huttspace' };
@@ -65,6 +67,7 @@
   const canEditTl = (tl = state.tl) => !!tl && !tl.readonly && tl._editable !== false && !isGuest();
   const canAdminTl = (tl = state.tl) => canEditTl(tl) && tl._admin !== false;
   const isSW = () => state.world.geometry === 'galaxy-sw';
+  const isGlobe = () => state.world.geometry === 'globe';
   const worldName = w => w.builtin ? (w.name[window.I18N.lang] || w.name.de) : w.name;
   const editable = () => state.mode === 'edit' && canEditTl();
   const facById = id => state.tl.factions.find(f => f.id === id);
@@ -83,6 +86,7 @@
     y = Math.round(+y);
     const f = yearFmt();
     const loc = window.I18N.lang === 'en' ? 'en-US' : 'de-DE';
+    if (state.world.plainYears && Math.abs(y) < 10000) { if (y < 0 && f.neg) return `${-y} ${f.neg}`; return f.pos && y >= 0 ? `${y} ${f.pos}` : String(y); }
     if (y < 0 && f.neg) return `${(-y).toLocaleString(loc)} ${f.neg}`;
     if (y >= 0 && f.pos) return `${y.toLocaleString(loc)} ${f.pos}`;
     return y.toLocaleString(loc);
@@ -170,13 +174,13 @@
     if (!w || !w.id || !w.name) throw new Error('id/name missing');
     w.type = WORLD_TYPES[w.type] ? w.type : 'scifi';
     w.yearFmt ||= { neg: '', pos: '' };
-    w.builtin = false; w.geometry = w.type === 'scifi' ? 'galaxy' : 'land';
+    w.builtin = false; w.geometry = w.type === 'scifi' ? 'galaxy' : w.type === 'globe' ? 'globe' : 'land';
     return w;
   }
 
   async function loadData() {
-    state.worlds = [SW];
-    state.timelines = [SW.canonTimeline(settings.lang)];
+    state.worlds = [SW, WZ];
+    state.timelines = [SW.canonTimeline(settings.lang), WZ.canonTimeline(settings.lang)];
     const bad = [];
     if (FS) {
       for (const { file, content, error } of await FS.list('worlds')) {
@@ -205,6 +209,10 @@
     if (si && si.loginRequired && !si.admin && (si.worldAccess || {}).starwars === 'none') {
       state.timelines = state.timelines.filter(x => x.id !== 'canon');
       if (!state.timelines.some(x => x.world === 'starwars')) state.worlds = state.worlds.filter(w => w.id !== 'starwars');
+    }
+    if (si && si.loginRequired && !si.admin && (si.worldAccess || {}).wizarding === 'none') {
+      state.timelines = state.timelines.filter(x => x.id !== WZ.canonId);
+      if (!state.timelines.some(x => x.world === 'wizarding')) state.worlds = state.worlds.filter(w => w.id !== 'wizarding');
     }
     if (bad.length) setTimeout(() => alert(t('badFiles', bad.join('\n'))), 400);
   }
@@ -298,7 +306,7 @@
   function initYear() {
     const saved = settings.years[state.tl.id];
     const eras = sortedEras();
-    state.year = saved != null ? saved : state.tl.id === 'canon' ? 0 : (eras.length ? eras[0].year : 0);
+    state.year = saved != null ? saved : state.tl.id === 'canon' ? 0 : state.tl.currentDate && Number.isFinite(state.tl.currentDate.year) ? state.tl.currentDate.year : (eras.length ? eras[0].year : 0);
   }
   function emptyTimeline(name) {
     return { id: uid('tl'), world: state.world.id, name, readonly: false, factions: [], objects: [], routes: [],
@@ -307,7 +315,7 @@
 
   // ------------------------------------------------------------- Design
   function applyTheme() {
-    const th = settings.theme === 'auto' ? (state.world.type === 'fantasy' ? 'fantasy' : 'scifi') : settings.theme;
+    const th = settings.theme === 'auto' ? (state.world.theme || (state.world.type === 'fantasy' ? 'fantasy' : 'scifi')) : settings.theme;
     document.body.dataset.theme = th;
     document.body.classList.toggle('is-sw', isSW());
     state.theme = th;
@@ -488,8 +496,31 @@
   }
 
   // ------------------------------------------------------------- Zeichnen
-  const w2s = (x, y) => ({ x: (x - state.view.cx) * state.view.z + W / 2, y: (y - state.view.cy) * state.view.z + H / 2 });
-  const s2w = (x, y) => ({ x: (x - W / 2) / state.view.z + state.view.cx, y: (y - H / 2) / state.view.z + state.view.cy });
+  // Globus (orthografische Projektion): Weltkoordinaten x = (Länge + 180) · 10, y = (90 − Breite) · 10; view.cx/cy = Blickmitte, Radius = z · GLOBE_R
+  const GLOBE_R = 1800 / Math.PI, DEG = Math.PI / 180;
+  function globeProj() {
+    const v = state.view, l0 = (v.cx / 10 - 180) * DEG, p0 = (90 - v.cy / 10) * DEG, R = v.z * GLOBE_R, sp0 = Math.sin(p0), cp0 = Math.cos(p0), cx = W / 2, cy = H / 2;
+    return (lon, lat) => {
+      const l = lon * DEG - l0, p = lat * DEG, sp = Math.sin(p), cp = Math.cos(p), cl = Math.cos(l);
+      const cosc = sp0 * sp + cp0 * cp * cl;
+      return { x: cx + R * cp * Math.sin(l), y: cy - R * (cp0 * sp - sp0 * cp * cl), back: cosc < 0, cosc };
+    };
+  }
+  const w2s = (x, y) => isGlobe() ? globeProj()(x / 10 - 180, 90 - y / 10) : ({ x: (x - state.view.cx) * state.view.z + W / 2, y: (y - state.view.cy) * state.view.z + H / 2 });
+  function s2w(x, y) {
+    if (!isGlobe()) return { x: (x - W / 2) / state.view.z + state.view.cx, y: (y - H / 2) / state.view.z + state.view.cy };
+    const v = state.view, R = v.z * GLOBE_R, l0 = (v.cx / 10 - 180) * DEG, p0 = (90 - v.cy / 10) * DEG;
+    let px = x - W / 2, py = H / 2 - y, rho = Math.hypot(px, py);
+    if (rho > R * 0.999) { const k = R * 0.999 / rho; px *= k; py *= k; rho = R * 0.999; }
+    if (rho < 1e-9) return { x: v.cx, y: v.cy };
+    const c = Math.asin(rho / R), sc = Math.sin(c), cc = Math.cos(c);
+    const lat = Math.asin(cc * Math.sin(p0) + py * sc * Math.cos(p0) / rho);
+    let lon = (l0 + Math.atan2(px * sc, rho * Math.cos(p0) * cc - py * Math.sin(p0) * sc)) / DEG;
+    lon = ((lon + 540) % 360) - 180;
+    return { x: (lon + 180) * 10, y: (90 - lat / DEG) * 10 };
+  }
+  const onBack = p => p && p.back;
+  function clampGlobe() { const v = state.view; v.cx = ((v.cx % 3600) + 3600) % 3600; v.cy = Math.max(15, Math.min(1785, v.cy)); }
   function worldTransform(c) { const z = state.view.z; c.setTransform(DPR * z, 0, 0, DPR * z, DPR * (W / 2 - state.view.cx * z), DPR * (H / 2 - state.view.cy * z)); }
   let drawQueued = false;
   function draw() { if (!drawQueued) { drawQueued = true; requestAnimationFrame(() => { drawQueued = false; render(); }); } }
@@ -505,7 +536,10 @@
     if (key !== baseKey) {
       rebuildTree(); computePositions();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      if (state.world.type === 'fantasy') drawParchment(); else drawSpace();
+      if (isGlobe()) drawGlobe();
+      else if (state.world.type === 'fantasy') drawParchment(); else drawSpace();
+      if (isGlobe()) { drawGlobeConflicts(); drawObjects(); baseCtx.setTransform(1, 0, 0, 1, 0, 0); baseCtx.clearRect(0, 0, base.width, base.height); baseCtx.drawImage(canvas, 0, 0); baseKey = key; }
+      else {
       if (state.world.mapImage && state.world.mapImage.src) drawWorldImage();
       if (isSW() && settings.opts.regions) { if (atlasStyle()) drawRegionsAtlas(); else drawRegions(); }
       if (settings.opts.influence && era()) { if (settings.terrStyle === 'bubbles') drawInfluence(lowRes); else drawTerritories(); }
@@ -518,6 +552,7 @@
       if (atlasStyle() && settings.opts.grid) drawGridLabels();
       baseCtx.setTransform(1, 0, 0, 1, 0, 0); baseCtx.clearRect(0, 0, base.width, base.height); baseCtx.drawImage(canvas, 0, 0);
       baseKey = key;
+      }
     } else {
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(base, 0, 0);
     }
@@ -650,6 +685,7 @@
     if (!state.hover || state.hover === state.selected) return;
     const o = objMap[state.hover]; if (!o || !visibleObj(o)) return;
     const p = w2s(posOf(o).x, posOf(o).y), sizeF = Math.max(0.8, Math.min(4, Math.pow(state.view.z, 0.35) * 1.3));
+    if (onBack(p)) return;
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     ctx.strokeStyle = fantasy() ? '#3b271599' : '#ffffff99'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(p.x, p.y, 10 * sizeF, 0, Math.PI * 2); ctx.stroke();
@@ -716,6 +752,70 @@
   }
   function worldBox(w) { return w.type === 'fantasy' ? { x: 0, y: 0, w: FANTASY_SIZE.w, h: FANTASY_SIZE.h } : { x: 0, y: 0, w: 2300, h: 1900 }; }
   function fitImage(w, iw, ih) { const b = worldBox(w), sc = Math.min(b.w / iw, b.h / ih); return { w: Math.round(iw * sc), h: Math.round(ih * sc), x: Math.round(b.x + (b.w - iw * sc) / 2), y: Math.round(b.y + (b.h - ih * sc) / 2) }; }
+  // ------------------------------------------------------------- Globus (Zaubererwelt)
+  let globeStars = null;
+  function drawGlobe() {
+    const c = ctx; c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    const wiz = state.theme === 'wizard', R = state.view.z * GLOBE_R, cx = W / 2, cy = H / 2, proj = globeProj();
+    const bg = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.8);
+    bg.addColorStop(0, wiz ? '#221735' : '#111a29'); bg.addColorStop(1, wiz ? '#07050d' : '#05070c');
+    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    if (!globeStars) { let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); globeStars = Array.from({ length: 220 }, () => [rnd(), rnd(), rnd()]); }
+    for (const [x, y, b] of globeStars) { c.fillStyle = `rgba(255,${wiz ? 236 : 255},${wiz ? 200 : 255},${0.25 + b * 0.6})`; c.fillRect(x * W, y * H, b > 0.85 ? 2 : 1, b > 0.85 ? 2 : 1); }
+    // Schein um die Kugel
+    const halo = c.createRadialGradient(cx, cy, R * 0.98, cx, cy, R * 1.18);
+    halo.addColorStop(0, wiz ? 'rgba(243,210,122,0.35)' : 'rgba(120,180,255,0.3)'); halo.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = halo; c.beginPath(); c.arc(cx, cy, R * 1.18, 0, Math.PI * 2); c.fill();
+    // Ozean
+    const sea = c.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
+    sea.addColorStop(0, wiz ? '#35577d' : '#2d5f8f'); sea.addColorStop(1, wiz ? '#101d33' : '#0d2340');
+    c.save(); c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.fillStyle = sea; c.fill(); c.clip();
+    // Gradnetz alle 15°
+    c.strokeStyle = wiz ? 'rgba(243,210,122,0.16)' : 'rgba(180,210,255,0.15)'; c.lineWidth = 1;
+    const line = pts => { c.beginPath(); let pen = false; for (const [lo, la] of pts) { const q = proj(lo, la); if (q.back) { pen = false; continue; } pen ? c.lineTo(q.x, q.y) : c.moveTo(q.x, q.y); pen = true; } c.stroke(); };
+    for (let lo = -180; lo < 180; lo += 15) { const pts = []; for (let la = -90; la <= 90; la += 3) pts.push([lo, la]); line(pts); }
+    for (let la = -75; la <= 75; la += 15) { const pts = []; for (let lo = -180; lo <= 180; lo += 3) pts.push([lo, la]); line(pts); }
+    // Land: Punkte hinter dem Horizont werden auf den Rand geschoben, damit Flächen geschlossen bleiben
+    if (EARTH) {
+      const land = new Path2D();
+      for (const ring of EARTH.land) {
+        let front = false; const pts = [];
+        for (let i = 0; i < ring.length; i += 2) {
+          const q = proj(ring[i], ring[i + 1]);
+          if (q.back) { const dx = q.x - cx, dy = q.y - cy, d = Math.hypot(dx, dy) || 1; pts.push(cx + dx / d * R, cy + dy / d * R); } else { front = true; pts.push(q.x, q.y); }
+        }
+        if (!front) continue;
+        land.moveTo(pts[0], pts[1]); for (let i = 2; i < pts.length; i += 2) land.lineTo(pts[i], pts[i + 1]); land.closePath();
+      }
+      c.fillStyle = wiz ? '#c9b383' : '#7d9a6a'; c.fill(land, 'evenodd');
+      c.strokeStyle = wiz ? 'rgba(80,58,30,0.9)' : 'rgba(30,50,30,0.8)'; c.lineWidth = 0.8; c.stroke(land);
+      c.strokeStyle = wiz ? 'rgba(110,80,45,0.55)' : 'rgba(40,60,40,0.5)'; c.lineWidth = 0.6; c.setLineDash([3, 3]);
+      for (const b of EARTH.borders) { const pts = []; for (let i = 0; i < b.length; i += 2) pts.push([b[i], b[i + 1]]); line(pts); }
+      c.setLineDash([]);
+    }
+    // Licht und Schatten für die Kugelform
+    const shade = c.createRadialGradient(cx - R * 0.4, cy - R * 0.45, R * 0.15, cx, cy, R * 1.02);
+    shade.addColorStop(0, 'rgba(255,248,225,0.10)'); shade.addColorStop(0.6, 'rgba(0,0,0,0)'); shade.addColorStop(1, 'rgba(0,0,0,0.55)');
+    c.fillStyle = shade; c.fillRect(cx - R, cy - R, R * 2, R * 2);
+    c.restore();
+    c.strokeStyle = wiz ? 'rgba(243,210,122,0.7)' : 'rgba(160,200,255,0.6)'; c.lineWidth = 1.2; c.beginPath(); c.arc(cx, cy, R, 0, Math.PI * 2); c.stroke();
+  }
+  // Konfliktzonen auf dem Globus (Kreis/Fläche; Grenzstreifen gibt es nur auf flachen Karten)
+  function drawGlobeConflicts() {
+    if (settings.opts.conflicts === false) return;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    for (const cf of conflictsNow()) {
+      let ring;
+      if (cf.kind === 'area' && Array.isArray(cf.poly) && cf.poly.length > 2) ring = cf.poly;
+      else if (cf.r > 0) { ring = []; for (let i = 0; i < 48; i++) { const a = i / 48 * Math.PI * 2; ring.push([cf.x + Math.cos(a) * cf.r, cf.y + Math.sin(a) * cf.r]); } }
+      else continue;
+      const pts = ring.map(([x, y]) => w2s(x, y)); if (pts.some(onBack)) continue;
+      ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath();
+      ctx.fillStyle = 'rgba(229,83,75,0.14)'; ctx.fill();
+      ctx.strokeStyle = '#ff6b5e'; ctx.lineWidth = 2; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
+      const top = pts.reduce((a, b) => b.y < a.y ? b : a); conflictLabel(cf, pts.reduce((s, q) => s + q.x, 0) / pts.length, top.y - 4);
+    }
+  }
   function drawParchment() {
     ctx.fillStyle = '#3a2e1f'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     worldTransform(ctx);
@@ -1035,9 +1135,18 @@
       ctx.fillStyle = fan ? '#2c5a6a' : '#7fe3ff'; ctx.beginPath();
       ctx.moveTo(p.x, p.y - r); ctx.lineTo(p.x + r, p.y); ctx.lineTo(p.x, p.y + r); ctx.lineTo(p.x - r, p.y); ctx.closePath(); ctx.fill();
       if (fac && !o.parent) { ctx.strokeStyle = fac.color; ctx.lineWidth = 1.5; ctx.stroke(); }
+    } else if (o.type === 'school') {
+      // Schule: kleine Burg mit Turm, Wappenfarbe der kontrollierenden Fraktion
+      const s = 5.2 * sizeF;
+      ctx.fillStyle = fac ? fac.color : '#c99a3a'; ctx.strokeStyle = '#f3d27a'; ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(p.x - s, p.y + s * 0.8); ctx.lineTo(p.x - s, p.y - s * 0.2); ctx.lineTo(p.x - s * 0.55, p.y - s * 0.2); ctx.lineTo(p.x - s * 0.55, p.y - s * 0.7);
+      ctx.lineTo(p.x, p.y - s * 1.35); ctx.lineTo(p.x + s * 0.55, p.y - s * 0.7); ctx.lineTo(p.x + s * 0.55, p.y - s * 0.2); ctx.lineTo(p.x + s, p.y - s * 0.2);
+      ctx.lineTo(p.x + s, p.y + s * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#1b1226'; ctx.fillRect(p.x - s * 0.18, p.y + s * 0.25, s * 0.36, s * 0.55);
     } else {
       // Fantasy-Symbole
-      const ink = fan ? '#3b2715' : '#e8eef6', r = 4.5 * sizeF;
+      const ink = fan ? '#3b2715' : state.theme === 'wizard' ? '#efe3c8' : '#e8eef6', r = 4.5 * sizeF;
       ctx.fillStyle = ink; ctx.strokeStyle = ink; ctx.lineWidth = 1.4;
       if (o.type === 'capital') {
         ctx.beginPath(); ctx.arc(p.x, p.y, r * 1.35, 0, Math.PI * 2); ctx.stroke();
@@ -1068,7 +1177,7 @@
     const sizeF = Math.max(0.8, Math.min(4, Math.pow(z, 0.35) * 1.3));
     for (const o of vis) {
       const p = w2s(posOf(o).x, posOf(o).y);
-      if (p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20) continue;
+      if (onBack(p) || p.x < -20 || p.y < -20 || p.x > W + 20 || p.y > H + 20) continue;
       drawSymbol(o, p, sizeF, controllerOf(o));
       if (state.selected === o.id) {
         ctx.strokeStyle = fan ? '#8b1e1e' : '#f5b83d'; ctx.lineWidth = 1.5;
@@ -1077,14 +1186,23 @@
     }
     if (!settings.opts.names) return;
     const boxes = [];
-    const minZ = { planet: 0.3, sun: 1.1, moon: 1.2, station: 0.9, capital: 0, city: 0.15, fortress: 0.2, village: 0.55, landmark: 0.35 };
-    const rank = o => o.id === state.selected ? -1 : ({ capital: 0, planet: 0, city: 1, fortress: 2, station: 3, landmark: 3, village: 4, moon: 5, sun: 6 }[o.type] ?? 7);
+    const minZ = isGlobe() ? { school: 0, capital: 0.5, city: 0.8, fortress: 0.8, village: 3, landmark: 2.5 } : { planet: 0.3, sun: 1.1, moon: 1.2, station: 0.9, capital: 0, city: 0.15, fortress: 0.2, village: 0.55, landmark: 0.35 };
+    const rank = o => o.id === state.selected ? -1 : ({ school: 0, capital: 0, planet: 0, city: 1, fortress: 2, station: 3, landmark: 3, village: 4, moon: 5, sun: 6 }[o.type] ?? 7);
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     for (const o of vis.slice().sort((a, b) => rank(a) - rank(b))) {
       if (z < (minZ[o.type] ?? 0.5) && o.id !== state.selected && !(o.type === 'station' && !o.parent && z > 0.45)) continue;
       const p = w2s(posOf(o).x, posOf(o).y);
-      if (p.x < -60 || p.y < -20 || p.x > W + 60 || p.y > H + 20) continue;
-      const big = o.type === 'planet' || o.type === 'capital' || o.type === 'city';
+      if (onBack(p) || p.x < -60 || p.y < -20 || p.x > W + 60 || p.y > H + 20) continue;
+      const big = o.type === 'planet' || o.type === 'capital' || o.type === 'city' || o.type === 'school';
+      if (state.theme === 'wizard') {
+        ctx.font = `${big ? 'bold ' : ''}${o.type === 'school' ? 14 : big ? 12.5 : 11.5}px "Palatino Linotype", "Book Antiqua", Georgia, serif`;
+        const w = ctx.measureText(o.name).width, x = p.x + 9 + (o.type === 'school' ? 3 : 0), y = p.y, box = [x - 2, y - 8, x + w + 2, y + 8];
+        if (o.id !== state.selected && boxes.some(b => !(box[2] < b[0] || box[0] > b[2] || box[3] < b[1] || box[1] > b[3]))) continue;
+        boxes.push(box);
+        ctx.lineJoin = 'round'; ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(12,8,20,0.85)'; ctx.strokeText(o.name, x, y);
+        ctx.fillStyle = o.type === 'school' ? '#f3d27a' : '#efe3c8'; ctx.fillText(o.name, x, y);
+        continue;
+      }
       ctx.font = fan ? `${big ? 'bold ' : ''}${o.type === 'capital' ? 14 : big ? 12.5 : 11.5}px "Palatino Linotype", "Book Antiqua", Georgia, serif`
         : `${big ? 600 : 400} ${big ? 12 : 11}px "Segoe UI", sans-serif`;
       const w = ctx.measureText(o.name).width, x = p.x + 8 + (o.type === 'capital' ? 4 : 0), y = p.y;
@@ -1252,6 +1370,7 @@
     for (const o of state.tl.objects) {
       if (!visibleObj(o)) continue;
       const p = w2s(posOf(o).x, posOf(o).y), d = Math.hypot(p.x - sx, p.y - sy);
+      if (onBack(p)) continue;
       if (d < bd || (d === bd && best && typeOrder(o) > typeOrder(best))) { bd = d; best = o; }
     }
     if (!best && atlasOn() && state.view.z >= ATLAS_HIT_Z) {
@@ -1339,7 +1458,7 @@
     if (pinch && pointers.size >= 2) {
       const [a, b] = [...pointers.values()], d = Math.hypot(a.x - b.x, a.y - b.y), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
       const r = canvas.getBoundingClientRect();
-      state.view.cx -= (mx - pinch.mx) / state.view.z; state.view.cy -= (my - pinch.my) / state.view.z;
+      state.view.cx -= (mx - pinch.mx) / state.view.z; state.view.cy -= (my - pinch.my) / state.view.z; if (isGlobe()) clampGlobe();
       if (pinch.d > 0 && d > 0) zoomAt(mx - r.left, my - r.top, d / pinch.d);
       pinch = { d, mx, my }; interacting(); draw(); return;
     }
@@ -1352,6 +1471,7 @@
       if (drag.kind === 'pan') {
         if (Math.abs(sx - drag.sx) + Math.abs(sy - drag.sy) > (e.pointerType === 'touch' ? 10 : 3)) drag.moved = true;
         state.view.cx = drag.cx - (sx - drag.sx) / state.view.z; state.view.cy = drag.cy - (sy - drag.sy) / state.view.z;
+        if (isGlobe()) clampGlobe();
         if (drag.moved) interacting();
       } else if (drag.kind === 'move') { drag.moved = true; drag.obj.x = Math.round(w.x - drag.ox); drag.obj.y = Math.round(w.y - drag.oy); bump(); interacting(); }
       else if (drag.kind === 'paint') { paintAt(w); bump(); }
@@ -1392,11 +1512,24 @@
       else editConflict(Object.assign(base, { kind: 'circle', x: d.x, y: d.y, r: d.r }), true);
     }
   };
-  canvas.addEventListener('dblclick', () => { if (editable() && state.tool === 'conflict' && state.cfDraft && state.cfDraft.length >= 3) finishConflictArea(); });
+  canvas.addEventListener('dblclick', e => {
+    if (editable() && state.tool === 'conflict' && state.cfDraft && state.cfDraft.length >= 3) { finishConflictArea(); return; }
+    const r = canvas.getBoundingClientRect(), o = hitTest(e.clientX - r.left, e.clientY - r.top);
+    if (o && housingAt(o) && !editable()) openHousingFor(o);
+  });
+  // Grundriss zu einem Ort (housing.place = Orts-id), z. B. Schulen der Zaubererwelt
+  const housingAt = o => o && (state.tl.housing || []).find(h => h && h.place === o.id);
+  function openHousingFor(o) { const h = housingAt(o); if (!h || !HS) return; setMode('housing'); HS.open(h.id); }
   window.addEventListener('pointerup', pointerEnd);
   window.addEventListener('pointercancel', pointerEnd);
   canvas.addEventListener('wheel', e => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
   function zoomAt(sx, sy, f) {
+    if (isGlobe()) {
+      const inside = Math.hypot(sx - W / 2, sy - H / 2) < state.view.z * GLOBE_R, before = inside && s2w(sx, sy);
+      state.view.z = Math.max(0.25, Math.min(25, state.view.z * f));
+      if (before) { const after = s2w(sx, sy); let dx = before.x - after.x; if (dx > 1800) dx -= 3600; if (dx < -1800) dx += 3600; state.view.cx += dx; state.view.cy += before.y - after.y; clampGlobe(); }
+      interacting(); draw(); return;
+    }
     rebuildTree(); computePositions();
     let anchor = null, bd = 30;
     for (const o of state.tl.objects) {
@@ -1414,6 +1547,7 @@
   }
   function fitView() {
     if (!W) return;
+    if (isGlobe()) { state.view.cx = 1800; state.view.cy = 400; state.view.z = Math.min(W, H) * 0.42 / GLOBE_R; draw(); return; }
     if (state.world.type === 'fantasy') { state.view.cx = FANTASY_SIZE.w / 2; state.view.cy = FANTASY_SIZE.h / 2; state.view.z = Math.min(W / (FANTASY_SIZE.w + 100), H / (FANTASY_SIZE.h + 100)); }
     else { state.view.cx = GEO.center.x; state.view.cy = GEO.center.y + 90; state.view.z = Math.min(W / 2400, H / 2150); }
     draw();
@@ -1421,7 +1555,7 @@
   function centerOn(o, z) {
     if (z) state.view.z = Math.max(state.view.z, z);
     rebuildTree(); computePositions();
-    const p = posOf(o); state.view.cx = p.x; state.view.cy = p.y;
+    const p = posOf(o); state.view.cx = p.x; state.view.cy = p.y; if (isGlobe()) clampGlobe();
     state.selected = o.id; renderInfo(); draw();
   }
   function paintAt(w) {
@@ -1771,6 +1905,15 @@
 
   // ------------------------------------------------------------- Info-Panel
   function renderInfo() {
+    renderInfoInner();
+    const o = state.tl && (objMap[state.selected] || state.tl.objects.find(x => x.id === state.selected)), h = o && housingAt(o), box = $('#info');
+    if (!h || !box) return;
+    const b = document.createElement('div'); b.className = 'row housing-link';
+    b.innerHTML = `<button class="primary">🏰 ${esc(t('openPlan', h.name))}</button>`;
+    b.querySelector('button').onclick = () => openHousingFor(o);
+    const title = box.querySelector('.info-type'); if (title) title.after(b); else box.prepend(b);
+  }
+  function renderInfoInner() {
     const box = $('#info'); if (!state.tl) return;
     const o = objMap[state.selected] || state.tl.objects.find(x => x.id === state.selected);
     if (!o) {
@@ -2136,7 +2279,8 @@
       <label class="field"><span>${esc(t('worldName'))}</span><input id="mWName" value="${esc(t('myWorld'))}"></label>
       <span class="dim">${esc(t('worldType'))}</span>
       <label class="radio"><input type="radio" name="mWType" value="scifi" checked><span>${esc(t('typeScifi'))}</span></label>
-      <label class="radio"><input type="radio" name="mWType" value="fantasy"><span>${esc(t('typeFantasy'))}</span></label>`,
+      <label class="radio"><input type="radio" name="mWType" value="fantasy"><span>${esc(t('typeFantasy'))}</span></label>
+      <label class="radio"><input type="radio" name="mWType" value="globe"><span>${esc(t('typeGlobe'))}</span></label>`,
       () => {
         const type = document.querySelector('input[name=mWType]:checked').value;
         const w = normalizeWorld({ id: uid('w'), name: $('#mWName').value.trim() || t('myWorld'), type, yearFmt: { neg: '', pos: '' } });
@@ -2351,7 +2495,7 @@
     v.innerHTML = `<div class="settings-inner">
       <div class="settings-head"><h2>${esc(t('settings'))}</h2><button id="setBack">${esc(t('back'))}</button></div>
       <section class="card"><h3>${esc(t('theme'))}</h3>
-        <div class="seg">${['auto', 'scifi', 'fantasy'].map(k => `<button data-theme="${k}" class="${settings.theme === k ? 'active' : ''}">${esc(t(k === 'auto' ? 'themeAuto' : k === 'scifi' ? 'themeScifi' : 'themeFantasy'))}</button>`).join('')}</div>
+        <div class="seg">${['auto', 'scifi', 'fantasy', 'wizard'].map(k => `<button data-theme="${k}" class="${settings.theme === k ? 'active' : ''}">${esc(t(k === 'auto' ? 'themeAuto' : k === 'scifi' ? 'themeScifi' : k === 'wizard' ? 'themeWizard' : 'themeFantasy'))}</button>`).join('')}</div>
         ${isSW() ? `<h4>${esc(t('mapStyle'))}</h4><div class="seg">${['atlas', 'classic'].map(k => `<button data-mapstyle="${k}" class="${(settings.mapStyle || 'atlas') === k ? 'active' : ''}">${esc(t(k === 'atlas' ? 'mapAtlas' : 'mapClassic'))}</button>`).join('')}</div>` : ''}</section>
       ${window.iamDesktop ? `<section class="card"><h3>☁ ${esc(t('srvTitle'))}</h3>
         ${FS && FS.server ? `<p>${esc(t('srvConnected', location.origin))}</p><button id="srvOff">${esc(t('srvDisconnect'))}</button>`
@@ -2639,9 +2783,11 @@
   function setLang(l) {
     settings.lang = l; window.I18N.setLang(l); document.documentElement.lang = l;
     // Kanon-Zeitlinie in neuer Sprache erzeugen
-    const i = state.timelines.findIndex(x => x.id === 'canon');
-    const fresh = SW.canonTimeline(l);
-    if (i >= 0) { const act = state.tl === state.timelines[i]; state.timelines[i] = fresh; if (act) state.tl = fresh; }
+    for (const [id, Wd] of [['canon', SW], [WZ.canonId, WZ]]) {
+      const i = state.timelines.findIndex(x => x.id === id);
+      const fresh = Wd.canonTimeline(l);
+      if (i >= 0) { const act = state.tl === state.timelines[i]; state.timelines[i] = fresh; if (act) state.tl = fresh; }
+    }
     applyStaticI18n(); saveSoon(); renderAll(true); if (state.mode === 'settings') renderSettings();
   }
   function applyStaticI18n() {
