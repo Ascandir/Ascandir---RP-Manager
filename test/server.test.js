@@ -374,3 +374,22 @@ test('Zeitlinie löschen entfernt Chatverlauf, nur hier genutzte Bilder und Einz
   assert.ok(fs.existsSync(img('img_shared.png')), 'anderswo genutztes Bild bleibt');
   fs.rmSync(path.join(DATA, 'timelines', 'Bleibt.json'));
 });
+
+test('Housing: 4K-Grundriss per MCP (große Anfrage), alte Räume löschen, altes Bild aufräumen', async () => {
+  const cp = await call('POST', '/api/v1/timeline/copy', { from: 'canon-wizarding', name: 'Grundriss-Test' }, TOK.admin); assert.strictEqual(cp.status, 201);
+  // PNG-Kopf mit 3840×2160 plus ~12 MB Füllung → größer als die alte 2-MB-Grenze
+  const head = Buffer.from(PNG.split(',')[1], 'base64'); head.writeUInt32BE(3840, 16); head.writeUInt32BE(2160, 20);
+  const big = 'data:image/png;base64,' + Buffer.concat([head, Buffer.alloc(12 * 1024 * 1024)]).toString('base64');
+  const r = await mcp(TOK.admin, 'set_deck_image', { timeline: cp.json.id, housing: 'Hogwarts', deck: 'Erdgeschoss', data: big, clearRooms: true, style: 'map' });
+  const txt = JSON.stringify(r); assert.match(txt, /3840×2160/); assert.doesNotMatch(txt, /warning/);
+  const tl = JSON.parse(fs.readFileSync(path.join(DATA, 'timelines', fs.readdirSync(path.join(DATA, 'timelines')).find(f => fs.readFileSync(path.join(DATA, 'timelines', f), 'utf8').includes('Grundriss-Test'))), 'utf8'));
+  const d = tl.housing.find(h => h.name === 'Hogwarts').decks.find(x => x.name === 'Erdgeschoss');
+  assert.strictEqual(d.rooms.length, 0); assert.strictEqual(d.image.w, 3840); assert.strictEqual(d.style, 'map');
+  const first = d.image.src;
+  // kleines Bild → Warnung; das alte große Bild wird gelöscht
+  const r2 = await mcp(TOK.admin, 'set_deck_image', { timeline: cp.json.id, housing: 'Hogwarts', deck: 'Erdgeschoss', data: PNG });
+  assert.match(JSON.stringify(r2), /Vorschaubild/);
+  assert.ok(!fs.existsSync(path.join(DATA, first)), 'altes Bild entfernt');
+  const c = await mcp(TOK.admin, 'clear_deck_rooms', { timeline: cp.json.id, housing: 'Hogwarts', deck: 'Kerker' });
+  assert.match(JSON.stringify(c), /deletedRooms/);
+});

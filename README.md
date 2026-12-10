@@ -48,6 +48,7 @@ Installiere nicht nach `C:\Programme`, sonst weicht die App auf `%APPDATA%` aus.
   - Fraktionen (Ministerium, Orden des Phönix, Todesser, Grindelwalds Anhänger …) und Zeitalter von der Gründung von Hogwarts (990) bis 2017, mit gregorianischem Kalender ab dem 1. September 1991
   - **Einzugsgebiete:** Die Länder sind in der Farbe der Schule eingefärbt, die ihre Schüler von dort einlädt (z. B. Großbritannien und Irland → Hogwarts, ganz Afrika → Uagadou). Was der Kanon offenlässt, ist gestrichelt und als „angenommen“ markiert. Legende unten links (anklicken springt zur Schule), Länder zeigen beim Darüberfahren ihre Schule; abschaltbar unter *Anzeige*.
   - zu jeder Schule eine **gezeichnete Karte im Stil einer Spiel-Karte** im Housing: Hogwarts mit Ländereien, Kerkern, Erdgeschoss, oberen Stockwerken und Türmen, die übrigen Schulen mit je einer Karte. Böden, Möbel, Wasser, Wald und Türme sind eingezeichnet; die Räume sind unsichtbare Zonen, die beim Darüberfahren golden aufleuchten und beim Anklicken ihre Beschreibung zeigen. Alles eigene Entwürfe nach den Beschreibungen in den Büchern – keine offiziellen Karten. Die Bilder entstehen mit `node tools/schoolmaps.js`.
+  - **Eigene/offizielle Grundrisse in voller Auflösung:** In deiner Kopie kann ChatGPT pro Ebene ein Bild bis 40 MB (z. B. 4K) per Link setzen (`set_deck_image`). Vorschaubild-Links von Wikis (Fandom, Wikimedia) wandelt der Server automatisch in die Originaldatei um; die Antwort nennt die echten Pixel und warnt bei zu kleinen Bildern. Mit `clearRooms` bzw. `clear_deck_rooms` löscht ChatGPT die alten Räume, ersetzte Bilder werden vom Server entfernt. Beim Hochladen in der App bleiben bis 4096 Pixel erhalten.
   - **Kartenansicht** gibt es auch für eigene Grundrisse: Bild hochladen und in den Deck-Einstellungen *Kartenansicht* anhaken.
   - **Doppelklick** auf eine Schule am Globus (oder der Knopf *🏰 Grundriss ansehen* rechts) öffnet ihren Grundriss.
   - Wie bei Star Wars ist der Kanon schreibgeschützt; *Kopieren* erzeugt deine eigene Kampagne. ChatGPT setzt Orte dort mit `lat`/`lon` (Erdkoordinaten).
@@ -238,7 +239,7 @@ Beispiel: *„Such einen Deckplan der Ebon Hawk und leg ihn als Grundriss für m
 
 ### Weltbild per ChatGPT
 
-Eigene Welten können ein Bild als Hintergrund haben, z. B. eine gemalte Kontinentkarte. Du kannst es in den Einstellungen hochladen, oder ChatGPT setzt es mit `set_world_image` (öffentliche Bild-URL oder Base64, PNG/JPEG/WebP/GIF bis 10 MB; `clear: true` entfernt es). Das dürfen nur Admins der Welt.
+Eigene Welten können ein Bild als Hintergrund haben, z. B. eine gemalte Kontinentkarte. Du kannst es in den Einstellungen hochladen, oder ChatGPT setzt es mit `set_world_image` (öffentliche Bild-URL oder Base64, PNG/JPEG/WebP/GIF bis 40 MB; `clear: true` entfernt es). Das dürfen nur Admins der Welt.
 
 Hochgeladene Bilder (Weltbild, Charakterbilder) werden am Inhalt geprüft. Es werden nur echte Bilddateien gespeichert. Downloads aus dem lokalen Netz (z. B. `192.168…`, `localhost`) lehnt der Server ab.
 

@@ -407,7 +407,7 @@
       on('dkImgFile', 'onchange', async e => {
         const f = e.target.files[0]; e.target.value = ''; if (!f) return;
         try {
-          const src = await app.resizeImage(f, 2000, f.type === 'image/png' ? 'image/png' : 'image/jpeg');
+          const src = await app.resizeImage(f, 4096, f.type === 'image/png' || f.type === 'image/webp' ? 'image/webp' : 'image/jpeg');
           const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('Bild')); i.src = src; });
           change(() => { H.setImage(d, { src, w: im.naturalWidth, h: im.naturalHeight }, true); st.fitted = null; });
         } catch (err) { app.toast(T.err + ': ' + err.message); }

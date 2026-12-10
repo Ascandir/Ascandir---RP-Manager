@@ -117,7 +117,7 @@ function safeFile(dir, file) {
   if (!/^[^<>:"/\\|?*]+\.json$/i.test(b) || b !== file) throw Object.assign(new Error('invalid file name'), { code: 400 });
   return path.join(DATA_DIR, dir, b);
 }
-function readBody(req, limit = 20 * 1024 * 1024) {
+function readBody(req, limit = 100 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
     req.on('data', c => { size += c.length; if (size > limit) { reject(Object.assign(new Error('too large'), { code: 413 })); req.destroy(); } else chunks.push(c); });
@@ -578,6 +578,12 @@ const IMG_DIR = path.join(DATA_DIR, 'images');
 // Chatverlauf, Bilder (Orte, Charaktere, Grundrisse, Weltbild …), die keine andere Datei mehr nutzt, und Einzelrechte der Benutzer.
 // Notizen, Story, Charaktere, Housing usw. stehen in der Datei selbst und sind damit schon weg.
 const IMG_REF_RE = /images\/([A-Za-z0-9_-]+\.(?:jpg|png|webp|gif))/g;
+// ein einzelnes Bild löschen, wenn keine Datei mehr darauf verweist
+function purgeImageRefs(src) {
+  const m = /^images\/([A-Za-z0-9_-]+\.(?:jpg|png|webp|gif))$/.exec(src || ''); if (!m) return;
+  for (const d of DIRS) for (const f of fs.readdirSync(path.join(DATA_DIR, d)).filter(f => f.toLowerCase().endsWith('.json'))) { try { if (fs.readFileSync(path.join(DATA_DIR, d, f), 'utf8').includes('images/' + m[1])) return; } catch { } }
+  try { fs.rmSync(path.join(IMG_DIR, m[1]), { force: true }); } catch { }
+}
 function purgeAfterDelete(dir, raw) {
   const out = { chat: false, images: 0 };
   let j = null; try { j = JSON.parse(raw); } catch { }
@@ -665,7 +671,17 @@ async function safeFetch(u, hops = 0) {
   }
   return r;
 }
-const IMG_MAX = 10 * 1024 * 1024;
+const IMG_MAX = 40 * 1024 * 1024; // reicht für 4K/8K-PNGs
+// Vorschaubild-Links bekannter Bildserver auf die Originaldatei umschreiben (Fandom/Wikia, Wikimedia, MediaWiki-Thumbs)
+function originalImageUrl(u) {
+  let s = String(u);
+  if (/(^|\.)(wikia\.nocookie\.net|fandom\.com)\//i.test(s.replace(/^https?:\/\//, '')) || /nocookie\.net/i.test(s)) {
+    s = s.replace(/\/revision\/latest\/(?:scale-to-width-down|scale-to-width|scale-to-height-down|scale-to-height)\/\d+/i, '/revision/latest')
+      .replace(/\/revision\/latest\/(?:smart|thumbnail|top-crop|zoom-crop|fixed-aspect-ratio|fixed-aspect-ratio-down|window-crop)(?:\/[a-z-]+\/\d+)+/i, '/revision/latest');
+  }
+  s = s.replace(/\/thumb\/([0-9a-f]\/[0-9a-f]{2}\/[^/]+)\/\d+px-[^/?#]+/i, '/$1'); // Wikimedia & MediaWiki
+  return s;
+}
 async function storeImageInfo(b) {
   let buf;
   if (b.data) {
@@ -673,9 +689,9 @@ async function storeImageInfo(b) {
     buf = Buffer.from((m ? m[1] : String(b.data)).replace(/\s+/g, ''), 'base64');
   } else if (b.url) {
     const get = async u => {
-      let r; try { r = await safeFetch(u); } catch (e) { throw Object.assign(new Error('image download failed: ' + e.message), { code: 400 }); }
+      let r; try { r = await safeFetch(originalImageUrl(u)); } catch (e) { throw Object.assign(new Error('image download failed: ' + e.message), { code: 400 }); }
       if (!r.ok) throw Object.assign(new Error('image download failed: HTTP ' + r.status + (r.status === 403 ? ' (die Seite erlaubt keine Downloads – bitte direkten Bildlink oder Base64 verwenden)' : '')), { code: 400 });
-      if (+r.headers.get('content-length') > IMG_MAX) throw Object.assign(new Error('image larger than 10 MB'), { code: 400 });
+      if (+r.headers.get('content-length') > IMG_MAX) throw Object.assign(new Error('image larger than 40 MB'), { code: 400 });
       return { buf: Buffer.from(await r.arrayBuffer()), type: r.headers.get('content-type') || '' };
     };
     let got = await get(String(b.url));
@@ -690,12 +706,14 @@ async function storeImageInfo(b) {
     }
     buf = got.buf;
   } else throw Object.assign(new Error('url or data required'), { code: 400 });
-  if (buf.length > IMG_MAX) throw Object.assign(new Error('image larger than 10 MB'), { code: 400 });
+  if (buf.length > IMG_MAX) throw Object.assign(new Error('image larger than 40 MB'), { code: 400 });
   const info = sniffImage(buf);
   if (!info) throw Object.assign(new Error('not a supported image (png, jpeg, webp, gif)'), { code: 400 });
   fs.mkdirSync(IMG_DIR, { recursive: true });
   const name = uid('img') + IMG_EXT[info.type]; fs.writeFileSync(path.join(IMG_DIR, name), buf);
-  return { src: 'images/' + name, type: info.type, w: info.w || 512, h: info.h || 512, bytes: buf.length };
+  const res = { src: 'images/' + name, type: info.type, w: info.w || 512, h: info.h || 512, bytes: buf.length };
+  if (info.w && info.h && Math.max(info.w, info.h) < 1000) res.warning = `Das Bild hat nur ${info.w}×${info.h} Pixel – vermutlich ein Vorschaubild. Für volle Auflösung den Link zur Originaldatei verwenden (bei Wikis die Dateiseite oder den Link „Originaldatei“). / Only ${info.w}×${info.h} px – probably a thumbnail; use the original file URL.`;
+  return res;
 }
 const storeImage = async b => (await storeImageInfo(b)).src;
 function findWorldQ(q, lang) {
@@ -956,7 +974,7 @@ async function apiWrite(req, res, url, parts) {
       if (ep === 'housing' && req.method === 'DELETE') {
         const h = t.housing.find(x => x.id === b.id || (b.name && x.name.toLowerCase() === String(b.name).toLowerCase()));
         if (!h) return send(res, 404, { error: 'housing not found (exakter Name oder id)' });
-        t.housing = t.housing.filter(x => x !== h); saveTimeline(t); return send(res, 200, { ok: true, deleted: h.id });
+        t.housing = t.housing.filter(x => x !== h); saveTimeline(t); for (const dk of h.decks) purgeImageRefs(dk.image && dk.image.src); return send(res, 200, { ok: true, deleted: h.id });
       }
       if (ep === 'housing/deck' && (req.method === 'POST' || req.method === 'PATCH')) {
         const h = getH(); let d = b.deckId ? h.decks.find(x => x.id === b.deckId) : (b.deck ? h.decks.find(x => x.id === b.deck || x.name.toLowerCase() === String(b.deck).toLowerCase()) : null);
@@ -970,15 +988,21 @@ async function apiWrite(req, res, url, parts) {
         const h = getH(), d = h.decks.find(x => x.id === b.deck || x.name.toLowerCase() === String(b.deck || '').toLowerCase());
         if (!d) return send(res, 404, { error: 'deck not found (exakter Name oder id)' });
         if (h.decks.length === 1) return send(res, 409, { error: 'Das letzte Deck kann nicht gelöscht werden' });
-        h.decks = h.decks.filter(x => x !== d); h.updated = now; saveTimeline(t); return send(res, 200, { ok: true, deleted: d.id });
+        h.decks = h.decks.filter(x => x !== d); h.updated = now; saveTimeline(t); purgeImageRefs(d.image && d.image.src); return send(res, 200, { ok: true, deleted: d.id });
       }
       if (ep === 'housing/deck/image') {
-        const h = getH(), d = getD(h);
-        if (req.method === 'DELETE' || b.clear) { H.setImage(d, null); h.updated = now; saveTimeline(t); return send(res, 200, { ok: true, removed: true }); }
+        const h = getH(), d = getD(h), old = d.image && d.image.src;
+        if (req.method === 'DELETE' || b.clear) { H.setImage(d, null); if (b.clearRooms) d.rooms = []; h.updated = now; saveTimeline(t); purgeImageRefs(old); return send(res, 200, { ok: true, removed: true, roomsCleared: !!b.clearRooms }); }
         const img = await storeImageInfo(b); VIEWER = viewer;
+        if (b.clearRooms) d.rooms = [];
         H.setImage(d, img, b.fitGrid !== false);
+        if (b.style) H.applyDeck(d, { style: b.style });
         if (b.imageOpacity != null) H.applyDeck(d, { imageOpacity: b.imageOpacity });
-        h.updated = now; saveTimeline(t); return send(res, 201, { ok: true, deck: d.id, image: d.image, cols: d.cols, rows: d.rows });
+        h.updated = now; saveTimeline(t); purgeImageRefs(old);
+        return send(res, 201, Object.assign({ ok: true, deck: d.id, image: d.image, pixels: `${img.w}×${img.h}`, megabytes: Math.round(img.bytes / 1048576 * 10) / 10, cols: d.cols, rows: d.rows, style: d.style, rooms: d.rooms.length }, img.warning ? { warning: img.warning } : {}));
+      }
+      if (ep === 'housing/deck/rooms' && req.method === 'DELETE') {
+        const h = getH(), d = getD(h), n = d.rooms.length; d.rooms = []; h.updated = now; saveTimeline(t); return send(res, 200, { ok: true, deck: d.id, deletedRooms: n });
       }
       if (ep === 'housing/room' && (req.method === 'POST' || req.method === 'PATCH')) {
         const h = getH(), d = getD(h);
@@ -1541,8 +1565,8 @@ const MCP_TOOLS = [
   { name: 'upsert_deck', title: 'Deck/Etage anlegen/ändern', description: 'Deck bzw. Etage anlegen oder ändern: Name, Rastergröße (cols × rows Felder), Maßeinheit (z.B. "1 m"), Deckkraft des Grundriss-Bildes.',
     inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Name oder id des Decks (neu, falls nicht vorhanden)'), newName: str('neuer Name'), cols: { type: 'number', description: 'Breite in Feldern (4–200)' }, rows: { type: 'number', description: 'Höhe in Feldern (4–200)' }, unit: str('z.B. "1 m" oder "1,5 m"'), style: { type: 'string', enum: ['map', 'plan'], description: 'map = Bild voll, Räume als unsichtbare Zonen (Spielkarten-Ansicht); plan = Räume farbig über dem Bild' }, imageOpacity: { type: 'number', description: '0–1' } }, ['timeline', 'housing', 'deck']),
     run: a => internalCall('POST', '/api/v1/housing/deck', {}, a) },
-  { name: 'set_deck_image', title: 'Grundriss-Bild setzen', description: 'Setzt ein Bild als Grundriss-Vorlage unter das Raster eines Decks. Typischer Ablauf: per Websuche einen passenden Grundriss/Deckplan finden (z.B. „<Schiffsklasse> deck plan“), dann hier die URL übergeben – am besten den direkten Bildlink; bei einer Webseiten-URL (z.B. Wiki-Dateiseite) nimmt der Server das Haupt- bzw. Vorschaubild. Danach Räume mit upsert_room als Flächen oder Markierungen (pin) passend zum Bild eintragen (öffentliche URL oder Base64; PNG/JPEG/WebP/GIF, max. 10 MB). Das Raster wird ans Seitenverhältnis angepasst (fitGrid=false verhindert das). Darauf lassen sich Räume als Flächen oder Markierungen (pin) einzeichnen. clear=true entfernt das Bild.',
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), url: str('öffentliche https-URL'), data: str('alternativ Base64/data:-URL'), fitGrid: { type: 'boolean' }, imageOpacity: { type: 'number' }, clear: { type: 'boolean' } }, ['timeline', 'housing']),
+  { name: 'set_deck_image', title: 'Grundriss-Bild setzen', description: 'Setzt ein Bild als Grundriss-Vorlage unter das Raster eines Decks. Typischer Ablauf: per Websuche einen passenden Grundriss/Deckplan finden (z.B. „<Schiffsklasse> deck plan“), dann hier die URL übergeben – am besten den direkten Bildlink; bei einer Webseiten-URL (z.B. Wiki-Dateiseite) nimmt der Server das Haupt- bzw. Vorschaubild. Danach Räume mit upsert_room als Flächen oder Markierungen (pin) passend zum Bild eintragen (öffentliche URL oder Base64; PNG/JPEG/WebP/GIF, max. 10 MB). Das Raster wird ans Seitenverhältnis angepasst (fitGrid=false verhindert das). Darauf lassen sich Räume als Flächen oder Markierungen (pin) einzeichnen. clear=true entfernt das Bild; clearRooms=true löscht zusätzlich alle alten Räume des Decks (z.B. wenn ein neuer Grundriss die alten Räume ersetzt). style=map zeigt das Bild voll mit Räumen als unsichtbaren Zonen. Volle Auflösung (bis 40 MB, z.B. 4K): immer den Link zur ORIGINALDATEI nehmen, keine Vorschaubilder – Wiki-Thumbnail-Links (Fandom scale-to-width, Wikimedia /thumb/) wandelt der Server automatisch in die Originaldatei um. Die Antwort nennt die tatsächlichen Pixel; bei warning ein größeres Bild suchen.',
+    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), url: str('öffentliche https-URL'), data: str('alternativ Base64/data:-URL (für große Bilder besser url)'), fitGrid: { type: 'boolean' }, imageOpacity: { type: 'number' }, clear: { type: 'boolean', description: 'Bild entfernen' }, clearRooms: { type: 'boolean', description: 'alle alten Räume dieses Decks löschen' }, style: { type: 'string', enum: ['map', 'plan'] } }, ['timeline', 'housing']),
     run: a => internalCall(a.clear ? 'DELETE' : 'POST', '/api/v1/housing/deck/image', {}, a) },
   { name: 'upsert_room', title: 'Raum anlegen/ändern', description: 'Raum anlegen oder ändern (nur angegebene Felder). Form: rects = Liste rechteckiger Flächen [x, y, Breite, Höhe] in Rasterfeldern (mehrere Flächen ergeben L-/U-Formen, ersetzt die bisherige Form), addRects hängt Flächen an; pin = [x, y] markiert einen Raum auf einem Grundriss-Bild ohne eigene Fläche. Inhalt: description (Beschreibung/Atmosphäre), furnishing (Einrichtung), items (Gegenstände [{name, note}], ersetzt die Liste), notes. Texte dürfen **fett**/*kursiv* enthalten.',
     inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), room: str('Raumname (Schlüssel) oder id; neu, falls nicht vorhanden'), newName: str('neuer Name'), color: str('#rrggbb'),
@@ -1555,6 +1579,8 @@ const MCP_TOOLS = [
     run: a => internalCall('POST', '/api/v1/housing/wall', {}, a) },
   { name: 'delete_room', title: 'Raum löschen', description: 'Löscht einen Raum (exakter Name oder id).', destructive: true,
     inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), room: str('exakter Name oder id') }, ['timeline', 'housing', 'room']), run: a => internalCall('DELETE', '/api/v1/housing/room', {}, a) },
+  { name: 'clear_deck_rooms', title: 'Alle Räume eines Decks löschen', description: 'Löscht alle Räume eines Decks auf einmal (Bild und Deck bleiben). Für alte Grundrisse, die neu eingezeichnet werden sollen. Kanon ist schreibgeschützt – nur in eigenen Zeitlinien.', destructive: true,
+    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (Name oder id)') }, ['timeline', 'housing', 'deck']), run: a => internalCall('DELETE', '/api/v1/housing/deck/rooms', {}, a) },
   { name: 'delete_deck', title: 'Deck löschen', description: 'Löscht ein Deck samt Räumen (exakter Name oder id; das letzte Deck bleibt immer).', destructive: true,
     inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('exakter Name oder id') }, ['timeline', 'housing', 'deck']), run: a => internalCall('DELETE', '/api/v1/housing/deck', {}, a) },
   { name: 'delete_housing', title: 'Housing löschen', description: 'Löscht ein Raumschiff/Haus komplett (exakter Name oder id). Nur auf ausdrücklichen Wunsch.', destructive: true,
@@ -1617,7 +1643,7 @@ async function handleMcp(req, res, url, tv) {
   }
   if (req.method === 'DELETE') return send(res, 200, { ok: true });
   if (req.method !== 'POST') return send(res, 405, { error: 'method not allowed' });
-  let msg; try { msg = JSON.parse(await readBody(req, 2e6)); } catch { return send(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); }
+  let msg; try { msg = JSON.parse(await readBody(req, 80 * 1024 * 1024)); } catch { return send(res, 400, { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }); }
   const tools = MCP_TOOLS.filter(t => t.ro || (writeAllowed && !READONLY));
   async function one(m) {
     const id = m.id, isNote = id === undefined;
