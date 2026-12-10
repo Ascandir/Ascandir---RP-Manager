@@ -36,7 +36,7 @@
   const oldSet = loadJSON('swgm.settings.v1', {});
   const settings = Object.assign({
     lang: (navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en',
-    theme: 'auto', mapStyle: 'atlas', autoUpdate: true, terrStyle: 'borders', activeWorld: 'starwars', activeTl: {}, years: {},
+    theme: 'auto', mapStyle: 'atlas', autoUpdate: true, terrStyle: 'borders', activeWorld: 'starwars', activeTl: {}, years: {}, startTl: '',
     types: Object.assign({ sun: true, planet: true, moon: true, station: true, capital: true, city: true, village: true, fortress: true, landmark: true }, oldSet.types || {}),
     opts: Object.assign({ influence: true, conflicts: true, catchments: true, regions: true, grid: false, names: true, routes: true, sectors: true, atlas: true }, oldSet.opts || {}),
     hiddenFactions: oldSet.hiddenFactions || [],
@@ -2547,6 +2547,14 @@
         ${FS && FS.server ? `<p>${esc(t('srvConnected', location.origin))}</p><button id="srvOff">${esc(t('srvDisconnect'))}</button>`
           : `<p class="hint">${esc(t('srvHint'))}</p><div class="row"><input id="srvUrl" placeholder="https://map.example.com"><button id="srvOn" class="fixed primary">${esc(t('srvConnect'))}</button></div>`}
       </section>` : ''}
+      <section class="card"><h3>🚀 ${esc(t('startTitle'))}</h3>
+        <select id="setStart"><option value="">${esc(t('startLast'))}</option>${state.worlds.map(wd => {
+          const tls = state.timelines.filter(x => (x.world || 'starwars') === wd.id);
+          return tls.length ? `<optgroup label="${esc(worldName(wd))}">${tls.map(x => `<option value="${esc(x.id)}" ${settings.startTl === x.id ? 'selected' : ''}>${esc(worldName(wd))} › ${esc(x.name)}</option>`).join('')}</optgroup>` : '';
+        }).join('')}</select>
+        <p class="hint">${esc(t('startHint'))}</p>
+        ${settings.startTl && !state.timelines.some(x => x.id === settings.startTl) ? `<p class="warn">${esc(t('startGone'))}</p>` : ''}
+      </section>
       <section class="card"><h3>${esc(t('terrStyle'))}</h3>
         <div class="seg">${['borders', 'bubbles'].map(k => `<button data-terr="${k}" class="${settings.terrStyle === k ? 'active' : ''}">${esc(t(k === 'borders' ? 'terrBorders' : 'terrBubbles'))}</button>`).join('')}</div></section>
       ${isAdminUser() ? `<section class="card"><h3>${esc(t('updates'))}</h3>
@@ -2620,6 +2628,7 @@
     const su = $('#setSrvUpd'); if (su) su.addEventListener('click', serverUpdate);
     const asy = $('#setAtlasSync'); if (asy) asy.addEventListener('click', atlasSync);
     $$('.seg [data-terr]').forEach(b => b.addEventListener('click', () => { settings.terrStyle = b.dataset.terr; saveSoon(); renderSettings(); draw(); }));
+    { const el = $('#setStart'); if (el) el.onchange = e => { settings.startTl = e.target.value; saveSoon(); }; }
     $$('.seg [data-theme]').forEach(b => b.addEventListener('click', () => { settings.theme = b.dataset.theme; applyTheme(); saveSoon(); renderSettings(); renderAll(true); }));
     if ($('#usersBox')) renderUsers();
     if ($('#myTokenBox')) renderMyToken();
@@ -3494,6 +3503,9 @@
     }
     if (!state.worlds.length) { state.worlds = [SW]; state.timelines = [SW.canonTimeline(settings.lang)]; if (isGuest()) setTimeout(loginDialog, 300); }
     state.world = state.worlds.find(w => w.id === settings.activeWorld) || state.worlds[0];
+    // feste Start-Zeitlinie aus den Einstellungen (statt der zuletzt geöffneten)
+    const startTl = settings.startTl && state.timelines.find(x => x.id === settings.startTl);
+    if (startTl) { const sw = state.worlds.find(w => w.id === (startTl.world || 'starwars')); if (sw) { state.world = sw; settings.activeTl[sw.id] = startTl.id; } }
     resize();
     switchWorld(state.world.id);
     saveSoon();
