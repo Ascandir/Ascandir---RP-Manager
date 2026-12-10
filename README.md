@@ -31,7 +31,7 @@ Installiere nicht nach `C:\Programme`, sonst weicht die App auf `%APPDATA%` aus.
 | Vollbild | F11 |
 | Rückgängig (Editor) | Strg+Z |
 
-**Bereichsmenü oben rechts** (Knopf mit dem aktuellen Bereich, z. B. „🗺 Ansicht ▾“): Ansicht, Editor, Story, Charaktere, Housing, Chatverlauf, Welt, Einstellungen und die Sprache DE/EN.
+**Bereichsmenü oben rechts** (Knopf mit dem aktuellen Bereich, z. B. „🗺 Ansicht ▾“): Ansicht, Editor, Story, Charaktere, Chatverlauf, Welt, Einstellungen und die Sprache DE/EN.
 - **Ansicht:** Filter für Objekte (Sonnen, Planeten, Monde, Stationen bzw. Hauptstädte, Städte, Dörfer, Festungen, Wahrzeichen), Einflussbereiche, Hyperraumrouten bzw. Routen, Regionen, Sektoren, Raster, Namen und einzelne Fraktionen
 - **Story:** zeigt den Story-Text (RP-Stand) des aktuellen Zeitalters in voller Länge und alle Kapitel/Zeitalter zum Anklicken; mit Bearbeitungsrechten direkt editierbar (Leerzeile = Absatz, `**fett**`, `*kursiv*`)
 - **Editor:** Zeitalter, Fraktionen, Routen und Werkzeuge (Zuweisen, Region, Einfluss malen, Radieren, Objekt anlegen, Route zeichnen)
@@ -47,10 +47,6 @@ Installiere nicht nach `C:\Programme`, sonst weicht die App auf `%APPDATA%` aus.
   - alle acht Zauberschulen der Lore (Hogwarts, Beauxbatons, Durmstrang, Ilvermorny, Castelobruxo, Mahoutokoro, Uagadou, Koldovstoretz) und wichtige Orte wie das Zaubereiministerium, die Winkelgasse, Hogsmeade, Askaban und MACUSA; geheime Orte sind als Vermutung markiert
   - Fraktionen (Ministerium, Orden des Phönix, Todesser, Grindelwalds Anhänger …) und Zeitalter von der Gründung von Hogwarts (990) bis 2017, mit gregorianischem Kalender ab dem 1. September 1991
   - **Einzugsgebiete:** Die Länder sind in der Farbe der Schule eingefärbt, die ihre Schüler von dort einlädt (z. B. Großbritannien und Irland → Hogwarts, ganz Afrika → Uagadou). Was der Kanon offenlässt, ist gestrichelt und als „angenommen“ markiert. Legende unten links (anklicken springt zur Schule), Länder zeigen beim Darüberfahren ihre Schule; abschaltbar unter *Anzeige*.
-  - zu jeder Schule eine **gezeichnete Karte im Stil einer Spiel-Karte** im Housing: Hogwarts mit Ländereien, Kerkern, Erdgeschoss, oberen Stockwerken und Türmen, die übrigen Schulen mit je einer Karte. Böden, Möbel, Wasser, Wald und Türme sind eingezeichnet; die Räume sind unsichtbare Zonen, die beim Darüberfahren golden aufleuchten und beim Anklicken ihre Beschreibung zeigen. Alles eigene Entwürfe nach den Beschreibungen in den Büchern – keine offiziellen Karten. Die Bilder entstehen mit `node tools/schoolmaps.js`.
-  - **Eigene/offizielle Grundrisse in voller Auflösung:** In deiner Kopie kann ChatGPT pro Ebene ein Bild bis 40 MB (z. B. 4K) per Link setzen (`set_deck_image`). Vorschaubild-Links von Wikis (Fandom, Wikimedia) wandelt der Server automatisch in die Originaldatei um; die Antwort nennt die echten Pixel und warnt bei zu kleinen Bildern. Mit `clearRooms` bzw. `clear_deck_rooms` löscht ChatGPT die alten Räume, ersetzte Bilder werden vom Server entfernt. Beim Hochladen in der App bleiben bis 4096 Pixel erhalten.
-  - **Kartenansicht** gibt es auch für eigene Grundrisse: Bild hochladen und in den Deck-Einstellungen *Kartenansicht* anhaken.
-  - **Doppelklick** auf eine Schule am Globus (oder der Knopf *🏰 Grundriss ansehen* rechts) öffnet ihren Grundriss.
   - Wie bei Star Wars ist der Kanon schreibgeschützt; *Kopieren* erzeugt deine eigene Kampagne. ChatGPT setzt Orte dort mit `lat`/`lon` (Erdkoordinaten).
 - **＋ Welt** legt eine eigene Welt an:
   - **Sci-Fi:** Galaxie-Hintergrund mit Sonnen, Planeten, Monden und Stationen
@@ -59,7 +55,7 @@ Installiere nicht nach `C:\Programme`, sonst weicht die App auf `%APPDATA%` aus.
 - Das Design passt sich automatisch an den Welttyp an.
 - **Kartenbild:** Unter *Einstellungen → Aktuelle Welt → Kartenbild* kannst du für eigene Welten ein Bild hochladen (z. B. einen gezeichneten Kontinent). Es liegt unter Grenzen, Orten und Routen; Deckkraft, Größe und Lage sind einstellbar. Transparente PNGs bleiben transparent. Das Bild wird verkleinert (max. 4096 px) in der Welt-Datei gespeichert.
 - **Beim Start öffnen:** In den Einstellungen (⚙) legst du fest, welche Welt und Zeitlinie nach dem Neuladen bzw. beim Start der App erscheint – entweder die zuletzt geöffnete oder eine feste.
-- **Zeitlinie löschen** entfernt alles, was dazugehört: Story, Charaktere, Notizen, Housing, den Chatverlauf, alle Bilder, die nur diese Zeitlinie benutzt (Bilder, die noch woanders vorkommen, bleiben), und die Einzelrechte der Benutzer für diese Zeitlinie.
+- **Zeitlinie löschen** entfernt alles, was dazugehört: Story, Charaktere, Notizen, den Chatverlauf, alle Bilder, die nur diese Zeitlinie benutzt (Bilder, die noch woanders vorkommen, bleiben), und die Einzelrechte der Benutzer für diese Zeitlinie.
 - **Welt löschen:** über ⚙ in der Kopfzeile → *Welt löschen* oder unten in den Welt-Einstellungen (nur Admins, löscht auch alle Zeitlinien der Welt).
 
 ### Galaxie-Atlas (Star Wars)
@@ -211,31 +207,6 @@ Nicht jede Grenze bedeutet Krieg. Direkte Kämpfe markierst du als **Konfliktzon
   - `size` (`small`/`medium`/`large`) steuert Breite bzw. Rand.
 - `end_conflict` beendet eine Zone zu einem Jahr, `delete_conflict` löscht sie ganz.
 - `list_conflicts` zeigt die aktiven Zonen. In `get_summary` stehen die aktiven Konfliktzonen ausdrücklich getrennt von den Grenzen.
-
-### Housing (Raumschiffe, Häuser, Basen)
-
-Im Bereich **🏠 Housing** legst du pro Zeitlinie eigene Raumschiffe, Häuser, Basen, Stationen oder Fahrzeuge an. Jedes Objekt kann Besitzer (Charaktere) und einen Ort der Karte haben und besteht aus einem oder mehreren **Decks bzw. Etagen**.
-
-- **Eigener Grundriss im Raster:** Mit **▭ Raum** ein Rechteck aufziehen. Mit **＋▭ Fläche** weitere Rechtecke an den ausgewählten Raum anfügen, so entstehen L- oder U-Formen (keine Rundungen). Wände werden automatisch gezeichnet.
-- **Wände verschieben:** Raum auswählen und eine Kante (blauer Griff) ziehen. Angrenzende Räume wandern mit, mit gedrückter **Alt**-Taste nur der eine Raum. Ganze Räume verschiebst du durch Ziehen.
-- **Vorhandener Grundriss als Vorlage:** In den Deck-Einstellungen **🖼 Bild als Vorlage** wählen (z. B. ein offizieller Deckplan). Das Raster passt sich dem Bild an. Darauf zeichnest du Räume als Flächen nach oder markierst sie mit **📍 Markierung**. Die Deckkraft ist einstellbar.
-- **Räume beschreiben:** Name, Farbe, Beschreibung, Einrichtung, Gegenstände (mit Notiz) und Notizen.
-- Rechte Maustaste bzw. Mausrad schiebt und zoomt, ⌂ zeigt den ganzen Plan. Unten rechts steht das Feld unter der Maus (z. B. „Feld x 12, y 5“), praktisch für Absprachen mit ChatGPT. Strg+Z macht rückgängig.
-- Gespeichert wird in der Zeitlinie (`housing`). Schreibrechte wie bei der Zeitlinie, Kanon bleibt schreibgeschützt.
-
-**ChatGPT (MCP):**
-
-| Werkzeug | Zweck |
-|---|---|
-| `list_housing`, `get_housing` | Übersicht bzw. alles zu einem Objekt (Decks, Räume mit Flächen-Koordinaten, Einrichtung, Gegenstände) |
-| `upsert_housing` | Objekt anlegen oder ändern (Name, Art, Beschreibung, Besitzer, Ort) |
-| `upsert_deck` | Deck/Etage anlegen oder ändern (Name, Rastergröße, Maßeinheit) |
-| `set_deck_image` | Grundriss-Bild per Link oder Base64 setzen. GPT kann online einen Deckplan suchen und den Link übergeben. Bei Webseiten-Links (z. B. Wiki-Dateiseite) nimmt der Server das Haupt- bzw. Vorschaubild |
-| `upsert_room` | Raum anlegen oder ändern: Flächen `[x, y, Breite, Höhe]` im Raster oder Markierung `pin`, dazu Beschreibung, Einrichtung, Gegenstände, Notizen |
-| `move_wall` | Wand eines Raums verschieben (`side` left/right/top/bottom, `by` Felder). Nachbarräume wandern mit |
-| `delete_room`, `delete_deck`, `delete_housing` | Löschen (nur exakter Name oder id) |
-
-Beispiel: *„Such einen Deckplan der Ebon Hawk und leg ihn als Grundriss für mein Schiff in Sith Story RP an. Markiere die Räume und beschreib den Frachtraum.“* oder *„Mach die Lounge zwei Felder breiter.“*
 
 ### Weltbild per ChatGPT
 

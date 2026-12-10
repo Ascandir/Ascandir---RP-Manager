@@ -619,7 +619,7 @@
     $('#btnPlanner').classList.toggle('active', state.plannerOpen);
     box.hidden = !state.plannerOpen;
     // rechte Seite: Infofeld nur, wenn kein Story-/Charakter-/Welt-Reiter offen ist
-    $('#info').hidden = state.mode === 'story' || state.mode === 'chars' || state.mode === 'world' || state.mode === 'housing' || state.mode === 'chat';
+    $('#info').hidden = state.mode === 'story' || state.mode === 'chars' || state.mode === 'world' || state.mode === 'chat';
     if (!state.plannerOpen) return;
     const P = settings.planner, fan = state.world.type === 'fantasy';
     computePlan();
@@ -833,7 +833,7 @@
   }
   function renderCatchLegend() {
     let el = $('#catchLegend'); const ls = catchList();
-    if (!ls || settings.opts.catchments === false || state.mode === 'housing') { if (el) el.hidden = true; return; }
+    if (!ls || settings.opts.catchments === false) { if (el) el.hidden = true; return; }
     if (!el) { el = document.createElement('div'); el.id = 'catchLegend'; canvas.parentElement.appendChild(el); }
     el.hidden = false;
     el.innerHTML = `<b>🦉 ${esc(t('catchTitle'))}</b>` + ls.map(c => `<div class="it" data-go="${esc(c.school)}" title="${esc(c.note)}"><span class="sw" style="background:${esc(c.color)}"></span>${esc(c.obj.name)}${c.assumed ? ` <span class="as">(${esc(t('catchAssumed'))})</span>` : ''}</div>`).join('');
@@ -1557,13 +1557,8 @@
     }
   };
   canvas.addEventListener('dblclick', e => {
-    if (editable() && state.tool === 'conflict' && state.cfDraft && state.cfDraft.length >= 3) { finishConflictArea(); return; }
-    const r = canvas.getBoundingClientRect(), o = hitTest(e.clientX - r.left, e.clientY - r.top);
-    if (o && housingAt(o) && !editable()) openHousingFor(o);
+    if (editable() && state.tool === 'conflict' && state.cfDraft && state.cfDraft.length >= 3) finishConflictArea();
   });
-  // Grundriss zu einem Ort (housing.place = Orts-id), z. B. Schulen der Zaubererwelt
-  const housingAt = o => o && (state.tl.housing || []).find(h => h && h.place === o.id);
-  function openHousingFor(o) { const h = housingAt(o); if (!h || !HS) return; setMode('housing'); HS.open(h.id); }
   window.addEventListener('pointerup', pointerEnd);
   window.addEventListener('pointercancel', pointerEnd);
   canvas.addEventListener('wheel', e => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
@@ -1648,7 +1643,6 @@
   window.addEventListener('keydown', e => {
     const tag = (e.target.tagName || '').toLowerCase();
     const typing = tag === 'input' || tag === 'textarea' || tag === 'select';
-    if (state.mode === 'housing' && HS && $('#modal').hidden && HS.key(e, typing)) return;
     if (!typing && $('#modal').hidden && editable() && state.tool === 'conflict' && state.cfDraft) {
       if (e.key === 'Enter') { e.preventDefault(); finishConflictArea(); return; }
       if (e.key === 'Escape') { state.cfDraft = null; renderToolOpts(); draw(); return; }
@@ -1950,14 +1944,9 @@
   // ------------------------------------------------------------- Info-Panel
   function renderInfo() {
     renderInfoInner();
-    const o = state.tl && (objMap[state.selected] || state.tl.objects.find(x => x.id === state.selected)), h = o && housingAt(o), box = $('#info');
+    const o = state.tl && (objMap[state.selected] || state.tl.objects.find(x => x.id === state.selected)), box = $('#info');
     const ca = o && (catchList() || []).find(c => c.school === o.id);
     if (ca && box) { const p = document.createElement('p'); p.className = 'hint catch-row'; p.innerHTML = `<span style="color:${esc(ca.color)}">■</span> <b>${esc(t('catchRow'))}:</b> ${esc(ca.note)}`; const d = box.querySelector('.desc'); if (d) d.after(p); else box.appendChild(p); }
-    if (!h || !box) return;
-    const b = document.createElement('div'); b.className = 'row housing-link';
-    b.innerHTML = `<button class="primary">🏰 ${esc(t('openPlan', h.name))}</button>`;
-    b.querySelector('button').onclick = () => openHousingFor(o);
-    const title = box.querySelector('.info-type'); if (title) title.after(b); else box.prepend(b);
   }
   function renderInfoInner() {
     const box = $('#info'); if (!state.tl) return;
@@ -2277,9 +2266,8 @@
     $('#tabStory').classList.toggle('active', state.mode === 'story');
     $('#tabChars').classList.toggle('active', state.mode === 'chars');
     $('#tabWorld').classList.toggle('active', state.mode === 'world');
-    $('#tabHousing').classList.toggle('active', state.mode === 'housing');
     $('#tabChat').classList.toggle('active', state.mode === 'chat');
-    const curTab = { view: 'tabView', edit: 'tabEdit', story: 'tabStory', chars: 'tabChars', housing: 'tabHousing', chat: 'tabChat', world: 'tabWorld', settings: 'tabSettings' }[state.mode] || 'tabView';
+    const curTab = { view: 'tabView', edit: 'tabEdit', story: 'tabStory', chars: 'tabChars', chat: 'tabChat', world: 'tabWorld', settings: 'tabSettings' }[state.mode] || 'tabView';
     $('#btnModes').innerHTML = `<span class="mi mi-${curTab}"></span>${esc(t(curTab))} <span class="dim">▾</span>`;
     $('#btnModes').title = t('menu');
     $$('#langSwitch button').forEach(b => { b.classList.toggle('active', b.dataset.l === settings.lang); b.title = window.I18N.langs[b.dataset.l]; });
@@ -2480,9 +2468,9 @@
 
   // ------------------------------------------------------------- Modus & Einstellungen
   function setMode(m) {
-    if (m !== 'view' && m !== 'story' && m !== 'chars' && m !== 'world' && m !== 'settings' && m !== 'housing' && m !== 'chat' && isGuest()) { loginDialog(); return; }
+    if (m !== 'view' && m !== 'story' && m !== 'chars' && m !== 'world' && m !== 'settings' && m !== 'chat' && isGuest()) { loginDialog(); return; }
     state.mode = m;
-    if (isMobile()) setSheet(m === 'edit' || m === 'story' || m === 'chars' || m === 'world' || m === 'housing' || m === 'chat');
+    if (isMobile()) setSheet(m === 'edit' || m === 'story' || m === 'chars' || m === 'world' || m === 'chat');
     $('#settingsView').hidden = m !== 'settings';
     if (m === 'settings') renderSettings();
     renderAll(true);
@@ -2494,7 +2482,6 @@
   $('#tabChars').addEventListener('click', () => setMode(state.mode === 'chars' ? 'view' : 'chars'));
   $('#curDateBtn').addEventListener('click', editCurDate);
   $('#tabChat').addEventListener('click', () => setMode(state.mode === 'chat' ? 'view' : 'chat'));
-  $('#tabHousing').addEventListener('click', () => setMode(state.mode === 'housing' ? 'view' : 'housing'));
   $('#tabWorld').addEventListener('click', () => setMode(state.mode === 'world' ? 'view' : 'world'));
   $('#eraDesc').addEventListener('click', () => setMode('story'));
   $('#eraName').addEventListener('click', () => setMode('story'));
@@ -3476,18 +3463,13 @@
     $('#chDel').onclick = () => { if (!confirm(t('charDelQ', c.name))) return; pushUndo(); state.tl.characters = state.tl.characters.filter(x => x !== c); charSel = null; charEdit = false; afterEdit(); renderChars(true); };
   }
 
-  // ------------------------------------------------------------- Housing (housing.js)
-  var HS = window.IAM_HOUSING_UI ? window.IAM_HOUSING_UI({
-    lang: () => settings.lang, esc, tl: () => state.tl, mode: () => state.mode, isSW: () => isSW(),
-    canEdit: () => canEditTl(), pushUndo: () => pushUndo(), undo: () => undo(), save: () => saveSoon(), toast: m => toast(m), resizeImage: (f, m, t) => resizeImage(f, m, t)
-  }) : null;
   function renderAll() {
     editVersion++;
     rebuildTree();
     document.body.classList.toggle('is-sw', isSW());
     document.body.classList.toggle('is-globe', isGlobe());
     document.body.classList.toggle('is-wz', !!catchList());
-    renderTopbar(); renderLeft(); renderFactionFilter(); renderSearchList(); renderEditor(); renderInfo(); renderPlanner(); renderStory(); renderChars(); renderWorldNotes(); renderChatLog(); renderCatchLegend(); if (HS) HS.render();
+    renderTopbar(); renderLeft(); renderFactionFilter(); renderSearchList(); renderEditor(); renderInfo(); renderPlanner(); renderStory(); renderChars(); renderWorldNotes(); renderChatLog(); renderCatchLegend();
     lastEraId = era() ? era().id : null; renderYear(); updateToolHint(); draw();
   }
 

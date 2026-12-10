@@ -26,7 +26,6 @@ const UPDATE_HOOK_TOKEN = process.env.IAM_UPDATE_WEBHOOK_TOKEN || '';
 const PUBLIC_VIEW = !/^(0|false|no)$/i.test(process.env.IAM_PUBLIC_VIEW || 'true'); // Gäste dürfen ansehen
 const VERSION = (() => { try { return require(path.join(__dirname, '..', 'package.json')).version; } catch { return 'docker'; } })();
 const DIRS = ['worlds', 'timelines'];
-const HOUSING = require(path.join(SRC_DIR, 'housing-core.js'));
 const CAL = require(path.join(SRC_DIR, 'calendar.js'));
 for (const d of DIRS) fs.mkdirSync(path.join(DATA_DIR, d), { recursive: true });
 
@@ -267,7 +266,6 @@ function placeInfo(tl, o, year, lang, snap) {
     controlledBy: fac ? fac.name : (o.atlas ? undefined : null), description: o.desc || '', biome: o.biome ? I18N.t('biomes.' + o.biome) : null,
     facts: o.facts || {},
     ...(isGlobeTl(tl) ? lonLatOf(o) : {}),
-    floorPlan: ((tl.housing || []).find(h => h && h.place === o.id) || {}).name || undefined,
     studentsFrom: tl.world === 'wizarding' && WZ.catchments ? ((WZ.catchments(lang).find(c => c.school === o.id) || {}).note || undefined) : undefined
   };
 }
@@ -576,14 +574,8 @@ function charText(t, c, lang) {
 const IMG_DIR = path.join(DATA_DIR, 'images');
 // Nach dem Löschen einer Zeitlinie/Welt alles entfernen, was nur zu ihr gehörte:
 // Chatverlauf, Bilder (Orte, Charaktere, Grundrisse, Weltbild …), die keine andere Datei mehr nutzt, und Einzelrechte der Benutzer.
-// Notizen, Story, Charaktere, Housing usw. stehen in der Datei selbst und sind damit schon weg.
+// Notizen, Story, Charaktere usw. stehen in der Datei selbst und sind damit schon weg.
 const IMG_REF_RE = /images\/([A-Za-z0-9_-]+\.(?:jpg|png|webp|gif))/g;
-// ein einzelnes Bild löschen, wenn keine Datei mehr darauf verweist
-function purgeImageRefs(src) {
-  const m = /^images\/([A-Za-z0-9_-]+\.(?:jpg|png|webp|gif))$/.exec(src || ''); if (!m) return;
-  for (const d of DIRS) for (const f of fs.readdirSync(path.join(DATA_DIR, d)).filter(f => f.toLowerCase().endsWith('.json'))) { try { if (fs.readFileSync(path.join(DATA_DIR, d, f), 'utf8').includes('images/' + m[1])) return; } catch { } }
-  try { fs.rmSync(path.join(IMG_DIR, m[1]), { force: true }); } catch { }
-}
 function purgeAfterDelete(dir, raw) {
   const out = { chat: false, images: 0 };
   let j = null; try { j = JSON.parse(raw); } catch { }
@@ -947,93 +939,6 @@ async function apiWrite(req, res, url, parts) {
     const c = findChar(t, b.id || b.name || q.get('name')); if (!c || (c.name.toLowerCase() !== String(b.name || q.get('name') || '').toLowerCase() && c.id !== b.id)) return send(res, 404, { error: 'character not found (exact name or id)' });
     t.characters = t.characters.filter(x => x !== c); saveTimeline(t); return send(res, 200, { ok: true });
   }
-  // ---------------------------------------------------------------- Housing (Raumschiffe, Häuser, Basen)
-  if (ep.startsWith('housing')) {
-    const H = HOUSING, hErr = e => e instanceof H.HousingError ? send(res, e.code, { error: e.message }) : Promise.reject(e);
-    t.housing = H.normalize(t.housing);
-    const now = new Date().toISOString();
-    const getH = () => { const h = H.findBy(t.housing, b.housing || b.id || b.name); if (!h) throw new H.HousingError('housing not found (Name oder id)', 404); return h; };
-    const getD = h => { const d = b.deck ? H.findBy(h.decks, b.deck) : h.decks[0]; if (!d) throw new H.HousingError('deck not found', 404); return d; };
-    try {
-      if (ep === 'housing' && (req.method === 'POST' || req.method === 'PATCH')) {
-        let h = b.id ? t.housing.find(x => x.id === b.id) : H.findBy(t.housing, b.name);
-        if (h && !b.id && h.name.toLowerCase() !== String(b.name || '').toLowerCase()) h = null; // nur exakter Name zählt als vorhanden
-        const created = !h;
-        if (!h) { if (!b.name) return send(res, 400, { error: 'name required' }); if (t.housing.length >= H.LIMITS.housing) return send(res, 413, { error: 'zu viele Einträge' }); h = H.newHousing({ name: b.name, kind: b.kind }); t.housing.push(h); }
-        if (b.newName) h.name = String(b.newName).slice(0, H.LIMITS.name);
-        if (b.kind && H.KINDS.includes(b.kind)) h.kind = b.kind;
-        if (b.description != null) h.description = String(b.description).slice(0, H.LIMITS.text);
-        if (Array.isArray(b.owners)) {
-          const ids = []; for (const n of b.owners) { const c = findChar(t, n); if (!c) throw new H.HousingError(`Charakter „${n}“ nicht gefunden`, 404); ids.push(c.id); }
-          h.owners = [...new Set(ids)];
-        }
-        if (b.place !== undefined) { if (!b.place) h.place = ''; else { const o = findPlace(t, b.place); if (!o) throw new H.HousingError(`Ort „${b.place}“ nicht gefunden`, 404); h.place = o.id; } }
-        h.updated = now; saveTimeline(t);
-        return send(res, created ? 201 : 200, { ok: true, created, id: h.id, name: h.name, decks: h.decks.map(d => ({ id: d.id, name: d.name, cols: d.cols, rows: d.rows })) });
-      }
-      if (ep === 'housing' && req.method === 'DELETE') {
-        const h = t.housing.find(x => x.id === b.id || (b.name && x.name.toLowerCase() === String(b.name).toLowerCase()));
-        if (!h) return send(res, 404, { error: 'housing not found (exakter Name oder id)' });
-        t.housing = t.housing.filter(x => x !== h); saveTimeline(t); for (const dk of h.decks) purgeImageRefs(dk.image && dk.image.src); return send(res, 200, { ok: true, deleted: h.id });
-      }
-      if (ep === 'housing/deck' && (req.method === 'POST' || req.method === 'PATCH')) {
-        const h = getH(); let d = b.deckId ? h.decks.find(x => x.id === b.deckId) : (b.deck ? h.decks.find(x => x.id === b.deck || x.name.toLowerCase() === String(b.deck).toLowerCase()) : null);
-        const created = !d;
-        if (!d) { if (h.decks.length >= H.LIMITS.decks) return send(res, 413, { error: 'zu viele Decks' }); d = H.newDeck({ name: b.newName || b.deck || 'Deck ' + (h.decks.length + 1), cols: b.cols, rows: b.rows, unit: b.unit }); h.decks.push(d); }
-        else H.applyDeck(d, { name: b.newName, cols: b.cols, rows: b.rows, unit: b.unit, imageOpacity: b.imageOpacity, style: b.style });
-        if (created && b.imageOpacity != null) H.applyDeck(d, { imageOpacity: b.imageOpacity });
-        h.updated = now; saveTimeline(t); return send(res, created ? 201 : 200, { ok: true, created, deck: { id: d.id, name: d.name, cols: d.cols, rows: d.rows } });
-      }
-      if (ep === 'housing/deck' && req.method === 'DELETE') {
-        const h = getH(), d = h.decks.find(x => x.id === b.deck || x.name.toLowerCase() === String(b.deck || '').toLowerCase());
-        if (!d) return send(res, 404, { error: 'deck not found (exakter Name oder id)' });
-        if (h.decks.length === 1) return send(res, 409, { error: 'Das letzte Deck kann nicht gelöscht werden' });
-        h.decks = h.decks.filter(x => x !== d); h.updated = now; saveTimeline(t); purgeImageRefs(d.image && d.image.src); return send(res, 200, { ok: true, deleted: d.id });
-      }
-      if (ep === 'housing/deck/image') {
-        const h = getH(), d = getD(h), old = d.image && d.image.src;
-        if (req.method === 'DELETE' || b.clear) { H.setImage(d, null); if (b.clearRooms) d.rooms = []; h.updated = now; saveTimeline(t); purgeImageRefs(old); return send(res, 200, { ok: true, removed: true, roomsCleared: !!b.clearRooms }); }
-        const img = await storeImageInfo(b); VIEWER = viewer;
-        if (b.clearRooms) d.rooms = [];
-        H.setImage(d, img, b.fitGrid !== false);
-        if (b.style) H.applyDeck(d, { style: b.style });
-        if (b.imageOpacity != null) H.applyDeck(d, { imageOpacity: b.imageOpacity });
-        h.updated = now; saveTimeline(t); purgeImageRefs(old);
-        return send(res, 201, Object.assign({ ok: true, deck: d.id, image: d.image, pixels: `${img.w}×${img.h}`, megabytes: Math.round(img.bytes / 1048576 * 10) / 10, cols: d.cols, rows: d.rows, style: d.style, rooms: d.rooms.length }, img.warning ? { warning: img.warning } : {}));
-      }
-      if (ep === 'housing/deck/rooms' && req.method === 'DELETE') {
-        const h = getH(), d = getD(h), n = d.rooms.length; d.rooms = []; h.updated = now; saveTimeline(t); return send(res, 200, { ok: true, deck: d.id, deletedRooms: n });
-      }
-      if (ep === 'housing/room' && (req.method === 'POST' || req.method === 'PATCH')) {
-        const h = getH(), d = getD(h);
-        let r = b.roomId ? d.rooms.find(x => x.id === b.roomId) : (b.room ? d.rooms.find(x => x.id === b.room || x.name.toLowerCase() === String(b.room).toLowerCase()) : null);
-        if (b.roomId && !r) return send(res, 404, { error: 'room not found (id)' });
-        const created = !r;
-        if (!r) {
-          if (d.rooms.length >= H.LIMITS.rooms) return send(res, 413, { error: 'zu viele Räume' });
-          r = { id: H.uid('rm'), name: String(b.newName || b.room || b.name || 'Raum'), color: H.COLORS[d.rooms.length % H.COLORS.length], rects: [], pin: null, description: '', furnishing: '', items: [], notes: '' };
-        }
-        const draft = JSON.parse(JSON.stringify(r));
-        H.applyRoom(d, draft, Object.assign({}, b, { name: b.newName != null ? b.newName : (created ? draft.name : undefined) }));
-        if (created) d.rooms.push(draft); else Object.assign(r, draft);
-        h.updated = now; saveTimeline(t);
-        const ov = H.overlaps(d).filter(p => p.includes(draft.id)).map(p => d.rooms.find(x => x.id === p.find(id => id !== draft.id)).name);
-        return send(res, created ? 201 : 200, Object.assign({ ok: true, created, room: { id: draft.id, name: draft.name, rects: draft.rects, pin: draft.pin, area: H.areaOf(draft) } }, ov.length ? { warning: 'überlappt mit: ' + ov.join(', ') } : {}));
-      }
-      if (ep === 'housing/room' && req.method === 'DELETE') {
-        const h = getH(), d = getD(h), r = d.rooms.find(x => x.id === b.room || x.name.toLowerCase() === String(b.room || '').toLowerCase());
-        if (!r) return send(res, 404, { error: 'room not found (exakter Name oder id)' });
-        d.rooms = d.rooms.filter(x => x !== r); h.updated = now; saveTimeline(t); return send(res, 200, { ok: true, deleted: r.id });
-      }
-      if (ep === 'housing/wall' && req.method === 'POST') {
-        const h = getH(), d = getD(h), r = H.findBy(d.rooms, b.room); if (!r) return send(res, 404, { error: 'room not found' });
-        const touched = H.moveWall(d, r, b.side, b.by, b.neighbors !== false);
-        h.updated = now; saveTimeline(t);
-        return send(res, 200, { ok: true, changed: touched.map(id => { const x = d.rooms.find(q => q.id === id); return { id, name: x.name, rects: x.rects }; }) });
-      }
-    } catch (e) { return hErr(e); }
-    return send(res, 404, { error: 'unknown endpoint' });
-  }
   if (ep === 'story' && (req.method === 'POST' || req.method === 'PATCH')) {
     const f = yearFmt(t, lang); t.story = t.story || [];
     let e = b.id ? t.story.find(x => x.id === b.id) : null;
@@ -1300,8 +1205,6 @@ async function apiV1(req, res, url) {
       'POST /api/v1/story/order': 'Story-Abschnitte sortieren (ids, adjustYears)',
       'POST /api/v1/story | PATCH /api/v1/story | DELETE /api/v1/story': 'Story-Abschnitt anlegen (title, text, year, places) / ändern (id, append) / löschen (id)',
       'PUT /api/v1/timeline?timeline=': 'Komplette Zeitlinie ersetzen',
-      'GET /api/v1/housings?timeline= | GET /api/v1/housing?timeline=&name=&format=text': 'Housing (Raumschiffe, Häuser) lesen',
-      'POST|DELETE /api/v1/housing, /housing/deck, /housing/deck/image, /housing/room · POST /api/v1/housing/wall': 'Housing, Decks, Grundriss-Bild, Räume ändern; Wand verschieben (room, side, by)',
       'POST /api/v1/world/image | DELETE /api/v1/world/image': 'Weltbild einer eigenen Welt setzen (world, url oder data, opacity) / entfernen'
     },
     hints: { year: 'z.B. "3640 VSY", "3640 BBY", "-3640", "4 NSY"', timeline: 'ID, Name oder Dateiname; leer = Kanon' }
@@ -1339,18 +1242,6 @@ async function apiV1(req, res, url) {
     if (q.get('format') === 'text') return send(res, 200, wnText(t, lang, list, year, q.get('history') === '1' || q.get('history') === 'true', at), 'text/plain; charset=utf-8');
     const f = yearFmt(t, lang);
     return send(res, 200, { timeline: t.name, year, yearLabel: year != null ? fmtYear(year, f) : null, notes: list.map(n => { const r = wnAt(n, year, at && at.month, at && at.day); return r ? { id: n.id, title: n.title, category: n.category, places: n.places || [], until: n.until ?? null, text: r.text, certainty: r.certainty, since: r.year, sinceLabel: r.year != null ? fmtYear(r.year, f) : null, revisions: wnRevs(n).length } : null; }).filter(Boolean) });
-  }
-  if (ep === 'housings' || ep === 'housing') {
-    const t = tl(), list = HOUSING.normalize(JSON.parse(JSON.stringify(t.housing || [])));
-    const ctx = { charName: id => { const c = (t.characters || []).find(x => x.id === id); return c && c.name; }, placeName: id => { const o = t.objects.find(x => x.id === id); return o && o.name; } };
-    if (ep === 'housings') {
-      const out = list.map(h => ({ id: h.id, name: h.name, kind: h.kind, owners: h.owners.map(id => ctx.charName(id) || id), place: h.place ? ctx.placeName(h.place) || h.place : '', decks: h.decks.map(d => ({ id: d.id, name: d.name, rooms: d.rooms.length, image: !!d.image })) }));
-      if (q.get('format') === 'text') return send(res, 200, out.length ? out.map(h => `- ${h.name} [id: ${h.id}] (${h.kind})${h.owners.length ? ' – ' + h.owners.join(', ') : ''}${h.place ? ' @ ' + h.place : ''} · ${h.decks.map(d => d.name + ': ' + d.rooms + ' Räume').join(', ')}`).join('\n') : (lang === 'en' ? 'No housing yet.' : 'Noch keine Unterkünfte/Schiffe.'), 'text/plain; charset=utf-8');
-      return send(res, 200, { timeline: t.name, housing: out });
-    }
-    const h = HOUSING.findBy(list, q.get('name') || q.get('id')); if (!h) return send(res, 404, { error: 'housing not found' });
-    if (q.get('format') === 'text') return send(res, 200, HOUSING.textOf(h, ctx, lang), 'text/plain; charset=utf-8');
-    return send(res, 200, h);
   }
   if (ep === 'characters') {
     const t = tl(), qq = (q.get('q') || '').toLowerCase(), fq = (q.get('faction') || '').toLowerCase(), pq = (q.get('place') || '').toLowerCase();
@@ -1554,37 +1445,6 @@ const MCP_TOOLS = [
     inputSchema: S({ timeline: TL, name: str('Charakter'), url: str('https-Link zum Bild'), data: str('alternativ: Base64 oder data:-URL'), caption: str('Bildunterschrift'), portrait: { type: 'boolean' } }, ['timeline', 'name']),
     run: a => internalCall('POST', '/api/v1/character/image', {}, a) },
   { name: 'delete_character', title: 'Charakter löschen', description: 'Charakter löschen (exakter Name oder id).', inputSchema: S({ timeline: TL, name: str('exakter Name oder id') }, ['timeline', 'name']), run: a => internalCall('DELETE', '/api/v1/character', {}, Object.assign({}, a, { id: a.name })) },
-  // Housing
-  { name: 'list_housing', title: 'Housing auflisten', description: 'Raumschiffe, Häuser, Basen usw. einer Zeitlinie mit Besitzern, Ort und Decks.', ro: true,
-    inputSchema: S({ timeline: TL, lang: LG }, ['timeline']), run: (a, v) => internalCall('GET', '/api/v1/housings', { timeline: a.timeline, lang: a.lang, format: 'text' }, null, v) },
-  { name: 'get_housing', title: 'Housing lesen', description: 'Komplettes Objekt mit allen Decks und Räumen: Flächen im Raster ([x, y, Breite, Höhe], 0/0 = oben links), Beschreibung, Einrichtung, Gegenstände, Notizen. Vor Änderungen aufrufen.', ro: true,
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), lang: LG }, ['timeline', 'housing']), run: (a, v) => internalCall('GET', '/api/v1/housing', { timeline: a.timeline, name: a.housing, lang: a.lang, format: 'text' }, null, v) },
-  { name: 'upsert_housing', title: 'Housing anlegen/ändern', description: 'Raumschiff, Haus, Basis o.ä. anlegen oder ändern (nur angegebene Felder). Neu angelegte Objekte haben ein erstes Deck mit Raster 40×28. owners = Charakternamen, place = Ort der Karte.',
-    inputSchema: S({ timeline: TL, name: str('Name (Schlüssel), z.B. "Ebon Talon"'), newName: str('neuer Name'), kind: { type: 'string', enum: HOUSING.KINDS, description: 'ship = Raumschiff, house = Haus, base, station, vehicle, school = Schule/Burg, other' }, description: str('Beschreibung'), owners: { type: 'array', items: { type: 'string' }, description: 'Namen der Besitzer (Charaktere)' }, place: str('Ort, an dem es sich befindet (leer = keiner)') }, ['timeline', 'name']),
-    run: a => internalCall('POST', '/api/v1/housing', {}, a) },
-  { name: 'upsert_deck', title: 'Deck/Etage anlegen/ändern', description: 'Deck bzw. Etage anlegen oder ändern: Name, Rastergröße (cols × rows Felder), Maßeinheit (z.B. "1 m"), Deckkraft des Grundriss-Bildes.',
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Name oder id des Decks (neu, falls nicht vorhanden)'), newName: str('neuer Name'), cols: { type: 'number', description: 'Breite in Feldern (4–200)' }, rows: { type: 'number', description: 'Höhe in Feldern (4–200)' }, unit: str('z.B. "1 m" oder "1,5 m"'), style: { type: 'string', enum: ['map', 'plan'], description: 'map = Bild voll, Räume als unsichtbare Zonen (Spielkarten-Ansicht); plan = Räume farbig über dem Bild' }, imageOpacity: { type: 'number', description: '0–1' } }, ['timeline', 'housing', 'deck']),
-    run: a => internalCall('POST', '/api/v1/housing/deck', {}, a) },
-  { name: 'set_deck_image', title: 'Grundriss-Bild setzen', description: 'Setzt ein Bild als Grundriss-Vorlage unter das Raster eines Decks. Typischer Ablauf: per Websuche einen passenden Grundriss/Deckplan finden (z.B. „<Schiffsklasse> deck plan“), dann hier die URL übergeben – am besten den direkten Bildlink; bei einer Webseiten-URL (z.B. Wiki-Dateiseite) nimmt der Server das Haupt- bzw. Vorschaubild. Danach Räume mit upsert_room als Flächen oder Markierungen (pin) passend zum Bild eintragen (öffentliche URL oder Base64; PNG/JPEG/WebP/GIF, max. 10 MB). Das Raster wird ans Seitenverhältnis angepasst (fitGrid=false verhindert das). Darauf lassen sich Räume als Flächen oder Markierungen (pin) einzeichnen. clear=true entfernt das Bild; clearRooms=true löscht zusätzlich alle alten Räume des Decks (z.B. wenn ein neuer Grundriss die alten Räume ersetzt). style=map zeigt das Bild voll mit Räumen als unsichtbaren Zonen. Volle Auflösung (bis 40 MB, z.B. 4K): immer den Link zur ORIGINALDATEI nehmen, keine Vorschaubilder – Wiki-Thumbnail-Links (Fandom scale-to-width, Wikimedia /thumb/) wandelt der Server automatisch in die Originaldatei um. Die Antwort nennt die tatsächlichen Pixel; bei warning ein größeres Bild suchen.',
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), url: str('öffentliche https-URL'), data: str('alternativ Base64/data:-URL (für große Bilder besser url)'), fitGrid: { type: 'boolean' }, imageOpacity: { type: 'number' }, clear: { type: 'boolean', description: 'Bild entfernen' }, clearRooms: { type: 'boolean', description: 'alle alten Räume dieses Decks löschen' }, style: { type: 'string', enum: ['map', 'plan'] } }, ['timeline', 'housing']),
-    run: a => internalCall(a.clear ? 'DELETE' : 'POST', '/api/v1/housing/deck/image', {}, a) },
-  { name: 'upsert_room', title: 'Raum anlegen/ändern', description: 'Raum anlegen oder ändern (nur angegebene Felder). Form: rects = Liste rechteckiger Flächen [x, y, Breite, Höhe] in Rasterfeldern (mehrere Flächen ergeben L-/U-Formen, ersetzt die bisherige Form), addRects hängt Flächen an; pin = [x, y] markiert einen Raum auf einem Grundriss-Bild ohne eigene Fläche. Inhalt: description (Beschreibung/Atmosphäre), furnishing (Einrichtung), items (Gegenstände [{name, note}], ersetzt die Liste), notes. Texte dürfen **fett**/*kursiv* enthalten.',
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), room: str('Raumname (Schlüssel) oder id; neu, falls nicht vorhanden'), newName: str('neuer Name'), color: str('#rrggbb'),
-      rects: { type: 'array', items: { type: 'array', items: { type: 'number' } }, description: '[[x, y, Breite, Höhe], …]' }, addRects: { type: 'array', items: { type: 'array', items: { type: 'number' } } },
-      pin: { type: 'array', items: { type: 'number' }, description: '[x, y]' }, description: str('Beschreibung'), furnishing: str('Einrichtung'), notes: str('Notizen'),
-      items: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, note: { type: 'string' } }, required: ['name'] } } }, ['timeline', 'housing', 'room']),
-    run: a => internalCall('POST', '/api/v1/housing/room', {}, a) },
-  { name: 'move_wall', title: 'Wand verschieben', description: 'Verschiebt eine Außenwand eines Raums: side = left|right|top|bottom, by = Felder (positiv = nach rechts bzw. unten, negativ = nach links bzw. oben). Angrenzende Räume werden standardmäßig mitgezogen (neighbors=false nur diesen Raum ändern). Beispiel: Küche um 2 Felder nach rechts vergrößern → side "right", by 2.',
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), room: str('Raum'), side: { type: 'string', enum: ['left', 'right', 'top', 'bottom'] }, by: { type: 'number' }, neighbors: { type: 'boolean' } }, ['timeline', 'housing', 'room', 'side', 'by']),
-    run: a => internalCall('POST', '/api/v1/housing/wall', {}, a) },
-  { name: 'delete_room', title: 'Raum löschen', description: 'Löscht einen Raum (exakter Name oder id).', destructive: true,
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (leer = erstes)'), room: str('exakter Name oder id') }, ['timeline', 'housing', 'room']), run: a => internalCall('DELETE', '/api/v1/housing/room', {}, a) },
-  { name: 'clear_deck_rooms', title: 'Alle Räume eines Decks löschen', description: 'Löscht alle Räume eines Decks auf einmal (Bild und Deck bleiben). Für alte Grundrisse, die neu eingezeichnet werden sollen. Kanon ist schreibgeschützt – nur in eigenen Zeitlinien.', destructive: true,
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('Deck (Name oder id)') }, ['timeline', 'housing', 'deck']), run: a => internalCall('DELETE', '/api/v1/housing/deck/rooms', {}, a) },
-  { name: 'delete_deck', title: 'Deck löschen', description: 'Löscht ein Deck samt Räumen (exakter Name oder id; das letzte Deck bleibt immer).', destructive: true,
-    inputSchema: S({ timeline: TL, housing: str('Name oder id'), deck: str('exakter Name oder id') }, ['timeline', 'housing', 'deck']), run: a => internalCall('DELETE', '/api/v1/housing/deck', {}, a) },
-  { name: 'delete_housing', title: 'Housing löschen', description: 'Löscht ein Raumschiff/Haus komplett (exakter Name oder id). Nur auf ausdrücklichen Wunsch.', destructive: true,
-    inputSchema: S({ timeline: TL, name: str('exakter Name oder id') }, ['timeline', 'name']), run: a => internalCall('DELETE', '/api/v1/housing', {}, { timeline: a.timeline, name: a.name, id: a.name }) },
   { name: 'upsert_era', title: 'Zeitalter anlegen/ändern', description: 'Neues Zeitalter ab einem Jahr (übernimmt den Stand davor) oder Name/Beschreibung ändern.', inputSchema: S({ timeline: TL, name: str('Name'), newName: str('Neuer Name'), year: YR, description: str('Beschreibung') }, ['timeline']), run: a => internalCall('POST', '/api/v1/era', {}, a) },
   { name: 'append_chat_log', title: 'Chatverlauf speichern', description: 'Schreibt den ChatGPT-Chat in den Bereich „Chatverlauf“ der Zeitlinie. Jede Nachricht mit role: "user" = der Spieler (was er geschrieben hat), "assistant" = ChatGPT (deine Antworten). Alternativ text als Block mit Zeilen „Du: …“ / „ChatGPT: …“ – wird automatisch aufgeteilt. mode "append" (Standard) hängt an, "replace" ersetzt den gesamten Verlauf (z.B. beim ersten vollständigen Übertragen). Lange Verläufe in mehreren Aufrufen anhängen (max. 400 000 Zeichen pro Aufruf). Texte unverändert übernehmen, nicht zusammenfassen.',
     inputSchema: S({ timeline: TL, messages: { type: 'array', items: { type: 'object', properties: { role: { type: 'string', enum: ['user', 'assistant'] }, text: { type: 'string' } }, required: ['role', 'text'] } }, text: str('alternativ: Verlauf als Text mit „Du:“/„ChatGPT:“-Zeilen'), mode: { type: 'string', enum: ['append', 'replace'] } }, ['timeline']),
@@ -1621,13 +1481,13 @@ const MCP_TOOLS = [
     run: a => internalCall(a.clear ? 'DELETE' : 'POST', '/api/v1/world/image', {}, a) }
 ];
 const MCP_INSTRUCTIONS = 'Ascandir RP-Manager: interaktive Karte (Star Wars u. eigene Welten) mit Zeitlinien, Zeitaltern, Fraktionen und Orten. ' +
-  'Eingebaut sind Star Wars (Kanon-Zeitlinie "canon") und die Zaubererwelt (Kanon-Zeitlinie "canon-wizarding", Erdkugel): Kanon-Zeitlinien sind schreibgeschützt – für eigene Änderungen zuerst eine Kopie anlegen. In Globus-Welten Orte mit lat/lon (echte Erdkoordinaten) setzen; get_place liefert lat/lon und floorPlan (Grundriss der Schule, siehe Housing-Werkzeuge). ' +
+  'Eingebaut sind Star Wars (Kanon-Zeitlinie "canon") und die Zaubererwelt (Kanon-Zeitlinie "canon-wizarding", Erdkugel): Kanon-Zeitlinien sind schreibgeschützt – für eigene Änderungen zuerst eine Kopie anlegen. In Globus-Welten Orte mit lat/lon (echte Erdkoordinaten) setzen; get_place liefert lat/lon und studentsFrom (Einzugsgebiet der Schule). ' +
   'Der Kanon ist schreibgeschützt – Änderungen nur in eigenen Zeitlinien (vorher list_timelines oder copy_timeline). Jahre als "3640 BBY"/"4 ABY". ' +
   'Vor Änderungen den Stand mit get_place/get_state lesen. Beschreibungen kurz und ohne Präfixe. ' +
   'WICHTIG: Jede Zeitlinie kann feste Weltregeln haben (list_rules). Sie gelten immer, haben Vorrang vor allem anderen und werden zu Beginn mit list_rules oder get_summary gelesen; ändern nur auf ausdrücklichen Wunsch des Nutzers. ' +
   'Drei getrennte Quellen: Story-Chronik (was ist passiert, chronologisch), Charakterakten (wer ist wer, wo, was weiß die Person) und Weltnotizen (aktueller Zustand der Welt; list_world_notes/upsert_world_note – lieber aktualisieren als neu anlegen; Weltnotizen ≠ Wissen der Charaktere). ' +
   'Personen werden als Charaktere gepflegt (list_characters/get_character lesen, upsert_character ändern, add_character_image für Bilder). ' +
-  'Die laufende Geschichte wird in Story-Abschnitten dokumentiert, die in Kapiteln mit Titel gruppiert sind: vor dem Weitererzählen list_story lesen (z.B. last=5), neue Ereignisse mit add_story_entry als eigenen Abschnitt anlegen, neue Kapitel mit upsert_chapter bzw. chapter beim Abschnitt. Zeitalter (upsert_era) nur für größere Wendepunkte der Machtverhältnisse. Chatverlauf: Auf Wunsch den Chat mit append_chat_log in den Bereich Chatverlauf schreiben (role user = Spieler, assistant = ChatGPT, Texte unverändert); get_chat_log liest ihn. Kalender: Zeitlinien können Monate/Tage und ein festes aktuelles Datum haben (get_current_date zum Lesen und Zählen der Tage, set_current_date setzen/weiterzählen z.B. advanceDays nach Reisen, calc_date für Abstände/Termine; get_calendar, set_calendar); dann bei Story, Weltnotizen und Geld month/day angeben bzw. Datum wie "12. Elona 3640 VSY". Konfliktzonen: Grenzen bedeuten nicht automatisch Krieg; direkte Kämpfe als Konfliktzone markieren (upsert_conflict mit places, factions, from), beendete Kämpfe mit end_conflict abschließen, list_conflicts zeigt aktive. Housing (Raumschiffe, Häuser, Basen) pro Zeitlinie: list_housing/get_housing lesen, upsert_housing, upsert_deck, set_deck_image (Grundriss-Bild), upsert_room (Räume als Rasterflächen oder Markierung, mit Beschreibung, Einrichtung, Gegenständen), move_wall (Wände verschieben); vorher get_housing aufrufen. Eigene Welten können ein Weltbild (z.B. gemalte Kontinentkarte) als Hintergrund haben: set_world_image (Bild per URL oder Base64).';
+  'Die laufende Geschichte wird in Story-Abschnitten dokumentiert, die in Kapiteln mit Titel gruppiert sind: vor dem Weitererzählen list_story lesen (z.B. last=5), neue Ereignisse mit add_story_entry als eigenen Abschnitt anlegen, neue Kapitel mit upsert_chapter bzw. chapter beim Abschnitt. Zeitalter (upsert_era) nur für größere Wendepunkte der Machtverhältnisse. Chatverlauf: Auf Wunsch den Chat mit append_chat_log in den Bereich Chatverlauf schreiben (role user = Spieler, assistant = ChatGPT, Texte unverändert); get_chat_log liest ihn. Kalender: Zeitlinien können Monate/Tage und ein festes aktuelles Datum haben (get_current_date zum Lesen und Zählen der Tage, set_current_date setzen/weiterzählen z.B. advanceDays nach Reisen, calc_date für Abstände/Termine; get_calendar, set_calendar); dann bei Story, Weltnotizen und Geld month/day angeben bzw. Datum wie "12. Elona 3640 VSY". Konfliktzonen: Grenzen bedeuten nicht automatisch Krieg; direkte Kämpfe als Konfliktzone markieren (upsert_conflict mit places, factions, from), beendete Kämpfe mit end_conflict abschließen, list_conflicts zeigt aktive. Eigene Welten können ein Weltbild (z.B. gemalte Kontinentkarte) als Hintergrund haben: set_world_image (Bild per URL oder Base64).';
 async function handleMcp(req, res, url, tv) {
   // tv = Betrachter aus dem Token (null = Gast). Sichtbar ist nur, was dieser Benutzer sehen darf.
   const viewerOf = () => tv || whoIs({ headers: {} }, null);

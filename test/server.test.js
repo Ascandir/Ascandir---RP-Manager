@@ -106,56 +106,20 @@ test('Kanon bleibt schreibgeschützt, Orte bleiben erhalten', async () => {
   assert.equal(tl.objects.length, 1); assert.equal(tl.objects[0].name, 'Nordhafen');
 });
 
-// ---------------------------------------------------------------- Housing
+// ---------------------------------------------------------------- Bilder von Webseiten
 const http = require('node:http');
-let web;
-test('Housing über MCP: Schiff anlegen, Räume, Wand verschieben, lesen', async () => {
-  const h = await mcp(TOK.editor, 'upsert_housing', { timeline: 'Haupt', name: 'Ebon Talon', kind: 'ship', owners: ['Arin'], place: 'Nordhafen', description: 'Leichter Frachter' });
-  assert.ok(!h.isError, h.text); assert.equal(h.data.created, true);
-  const a = await mcp(TOK.editor, 'upsert_room', { timeline: 'Haupt', housing: 'Ebon Talon', room: 'Cockpit', rects: [[2, 10, 6, 8]], description: 'Zwei Sitze', items: [{ name: 'Navicomputer' }] });
-  assert.ok(!a.isError, a.text);
-  const b = await mcp(TOK.editor, 'upsert_room', { timeline: 'Haupt', housing: 'Ebon Talon', room: 'Lounge', rects: [[8, 8, 12, 12], [8, 20, 4, 3]], furnishing: 'Dejarik-Tisch, Sofa' });
-  assert.ok(!b.isError, b.text); assert.equal(b.data.room.area, 156);
-  const w = await mcp(TOK.editor, 'move_wall', { timeline: 'Haupt', housing: 'Ebon Talon', room: 'Cockpit', side: 'right', by: 2 });
-  assert.ok(!w.isError, w.text);
-  assert.deepEqual(w.data.changed.find(x => x.name === 'Cockpit').rects, [[2, 10, 8, 8]]);
-  assert.deepEqual(w.data.changed.find(x => x.name === 'Lounge').rects[0], [10, 8, 10, 12], 'Nachbarwand wandert mit');
-  const ov = await mcp(TOK.editor, 'upsert_room', { timeline: 'Haupt', housing: 'Ebon Talon', room: 'Kabine', rects: [[15, 10, 3, 3]] });
-  assert.match(ov.data.warning, /Lounge/);
-  const bad = await mcp(TOK.editor, 'upsert_room', { timeline: 'Haupt', housing: 'Ebon Talon', room: 'Zu groß', rects: [[38, 0, 5, 5]] });
-  assert.ok(bad.isError && /Rand/.test(bad.text));
-  const tooFar = await mcp(TOK.editor, 'move_wall', { timeline: 'Haupt', housing: 'Ebon Talon', room: 'Cockpit', side: 'right', by: 15 });
-  assert.ok(tooFar.isError);
-  const g = await mcp(TOK.viewer, 'get_housing', { timeline: 'Haupt', housing: 'Ebon Talon' });
-  assert.match(g.text, /Besitzer: Arin/); assert.match(g.text, /Ort: Nordhafen/); assert.match(g.text, /Navicomputer/); assert.match(g.text, /überlappende/);
-  const ls = await mcp(TOK.viewer, 'list_housing', { timeline: 'Haupt' });
-  assert.match(ls.text, /Ebon Talon/);
-  const del = await mcp(TOK.editor, 'delete_room', { timeline: 'Haupt', housing: 'Ebon Talon', room: 'Kabine' });
-  assert.ok(!del.isError);
-  const vw = await rpc(TOK.viewer, 'tools/list');
-  assert.ok(!vw.tools.some(t => t.name === 'upsert_room'), 'Leser kann nicht ändern');
-});
-
-test('Housing: Grundriss-Bild per Base64 und per Webseiten-Link (Vorschaubild)', async () => {
+test('Bild per Webseiten-Link (Vorschaubild); Housing-Werkzeuge gibt es nicht mehr', async () => {
   const png = Buffer.from(PNG.split(',')[1], 'base64');
-  web = http.createServer((req, res) => {
+  const web = http.createServer((req, res) => {
     if (req.url === '/plan.png') { res.writeHead(200, { 'Content-Type': 'image/png' }); return res.end(png); }
-    res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<html><head><meta property="og:image" content="/plan.png"></head><body>Deckplan</body></html>');
+    res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<html><head><meta property="og:image" content="/plan.png"></head><body>Karte</body></html>');
   });
   await new Promise(r => web.listen(0, '127.0.0.2', r));
-  const base = `http://127.0.0.2:${web.address().port}`;
-  const a = await mcp(TOK.editor, 'set_deck_image', { timeline: 'Haupt', housing: 'Ebon Talon', data: PNG });
-  assert.ok(!a.isError, a.text); assert.match(a.data.image.src, /^images\//);
-  const page = await mcp(TOK.editor, 'set_deck_image', { timeline: 'Haupt', housing: 'Ebon Talon', url: base + '/wiki/Datei:Plan' });
-  assert.ok(!page.isError, page.text); assert.equal(page.data.image.w, 1);
-  const pin = await mcp(TOK.editor, 'upsert_room', { timeline: 'Haupt', housing: 'Ebon Talon', room: 'Frachtraum', pin: [20, 20], description: 'Laderaum' });
-  assert.ok(!pin.isError, pin.text);
-  const clr = await mcp(TOK.editor, 'set_deck_image', { timeline: 'Haupt', housing: 'Ebon Talon', clear: true });
-  assert.ok(!clr.isError);
+  const page = await mcp(TOK.admin, 'set_world_image', { world: 'Eldoria', url: `http://127.0.0.2:${web.address().port}/wiki/Datei:Karte` });
   web.close();
-  const tl = JSON.parse(fs.readFileSync(path.join(DATA, 'timelines', 'Haupt.json'), 'utf8'));
-  assert.equal(tl.housing.length, 1); assert.equal(tl.housing[0].decks[0].image, null);
-  assert.equal(tl.objects.length, 1, 'Orte unverändert'); assert.equal(tl.characters.length, 1, 'Charaktere unverändert');
+  assert.ok(!page.isError, page.text);
+  const tools = (await rpc(TOK.admin, 'tools/list')).tools.map(t => t.name);
+  assert.ok(!tools.some(n => /housing|deck|room|wall/.test(n)), 'keine Housing-Werkzeuge');
 });
 
 // ---------------------------------------------------------------- Konfliktzonen
@@ -328,11 +292,11 @@ test('Chatverlauf: speichern mit Rollen, Textblock aufteilen, lesen, ersetzen, l
   assert.equal(yes.status, 200); assert.equal(yes.json.total, 0);
 });
 
-test('Zaubererwelt: eingebaute Globus-Welt, Kanon kopierbar, Orte per lat/lon, Grundrisse der Schulen', async () => {
+test('Zaubererwelt: eingebaute Globus-Welt, Kanon kopierbar, Orte per lat/lon, Einzugsgebiete', async () => {
   const ws = await call('GET', '/api/v1/worlds', null, TOK.admin);
   const wz = ws.json.find(w => w.id === 'wizarding'); assert.ok(wz && wz.builtin && wz.type === 'globe');
   const hog = await call('GET', '/api/v1/place?timeline=canon-wizarding&name=Hogwarts', null, TOK.admin);
-  assert.strictEqual(hog.status, 200); assert.strictEqual(hog.json.type, 'school'); assert.strictEqual(hog.json.floorPlan, 'Hogwarts'); assert.match(hog.json.studentsFrom, /Irland/);
+  assert.strictEqual(hog.status, 200); assert.strictEqual(hog.json.type, 'school'); assert.match(hog.json.studentsFrom, /Irland/);
   assert.ok(Math.abs(hog.json.lat - 57) < 0.01 && Math.abs(hog.json.lon + 4.9) < 0.01);
   // Kanon ist schreibgeschützt
   const ro = await call('POST', '/api/v1/place?timeline=canon-wizarding', { name: 'Neu' }, TOK.admin); assert.ok(ro.status >= 400);
@@ -343,20 +307,11 @@ test('Zaubererwelt: eingebaute Globus-Welt, Kanon kopierbar, Orte per lat/lon, G
   const got = await call('GET', '/api/v1/place?timeline=' + encodeURIComponent(cp.json.id) + '&name=Fuchsbau', null, TOK.admin);
   assert.ok(Math.abs(got.json.lat - 50.7) < 0.01 && Math.abs(got.json.lon + 3.25) < 0.01);
   const bad = await call('POST', '/api/v1/place?timeline=' + encodeURIComponent(cp.json.id), { name: 'X', lat: 95, lon: 0 }, TOK.admin); assert.strictEqual(bad.status, 400);
-  // alle acht Schulen haben einen Grundriss; Räume liegen im Raster und überlappen nicht
-  global.window = global; require('../src/worlds/wizarding.js'); const H = require('../src/housing-core.js');
-  const tl = global.window.IAM_WORLDS.wizarding.canonTimeline('de');
+  global.window = global; require('../src/worlds/wizarding.js');
+  const W = global.window.IAM_WORLDS.wizarding, tl = W.canonTimeline('de');
   const schools = tl.objects.filter(o => o.type === 'school'); assert.strictEqual(schools.length, 8);
-  for (const s of schools) assert.ok(tl.housing.some(h => h.place === s.id), 'Grundriss fehlt: ' + s.name);
-  for (const h of tl.housing) for (const d of h.decks) { assert.strictEqual(d.style, 'map'); assert.ok(fs.existsSync(path.join(ROOT, 'src', d.image.src)), 'Karte fehlt: ' + d.image.src); }
-  const st = await call('GET', '/' + tl.housing[0].decks[0].image.src); assert.strictEqual(st.status, 200); assert.match(st.text, /<svg/);
-  for (const h of H.normalize(JSON.parse(JSON.stringify(tl.housing)))) for (const d of h.decks) {
-    const seen = new Map();
-    for (const r of d.rooms) for (const [x, y, w, hh] of r.rects) {
-      assert.ok(x >= 0 && y >= 0 && x + w <= d.cols && y + hh <= d.rows, `${h.name}/${r.name} ragt aus dem Raster`);
-      for (let i = x; i < x + w; i++) for (let j = y; j < y + hh; j++) { const k = i + ',' + j, o = seen.get(k); assert.ok(!o || o === r.id, `${h.name}: ${r.name} überlappt ${o}`); seen.set(k, r.id); }
-    }
-  }
+  for (const s of schools) assert.ok(W.catchments('de').some(c => c.school === s.id), 'Einzugsgebiet fehlt: ' + s.name);
+  assert.ok(!('housing' in tl));
 });
 
 test('Zeitlinie löschen entfernt Chatverlauf, nur hier genutzte Bilder und Einzelrechte', async () => {
@@ -373,23 +328,4 @@ test('Zeitlinie löschen entfernt Chatverlauf, nur hier genutzte Bilder und Einz
   assert.ok(!fs.existsSync(img('img_only1.png')), 'nur hier genutztes Bild gelöscht');
   assert.ok(fs.existsSync(img('img_shared.png')), 'anderswo genutztes Bild bleibt');
   fs.rmSync(path.join(DATA, 'timelines', 'Bleibt.json'));
-});
-
-test('Housing: 4K-Grundriss per MCP (große Anfrage), alte Räume löschen, altes Bild aufräumen', async () => {
-  const cp = await call('POST', '/api/v1/timeline/copy', { from: 'canon-wizarding', name: 'Grundriss-Test' }, TOK.admin); assert.strictEqual(cp.status, 201);
-  // PNG-Kopf mit 3840×2160 plus ~12 MB Füllung → größer als die alte 2-MB-Grenze
-  const head = Buffer.from(PNG.split(',')[1], 'base64'); head.writeUInt32BE(3840, 16); head.writeUInt32BE(2160, 20);
-  const big = 'data:image/png;base64,' + Buffer.concat([head, Buffer.alloc(12 * 1024 * 1024)]).toString('base64');
-  const r = await mcp(TOK.admin, 'set_deck_image', { timeline: cp.json.id, housing: 'Hogwarts', deck: 'Erdgeschoss', data: big, clearRooms: true, style: 'map' });
-  const txt = JSON.stringify(r); assert.match(txt, /3840×2160/); assert.doesNotMatch(txt, /warning/);
-  const tl = JSON.parse(fs.readFileSync(path.join(DATA, 'timelines', fs.readdirSync(path.join(DATA, 'timelines')).find(f => fs.readFileSync(path.join(DATA, 'timelines', f), 'utf8').includes('Grundriss-Test'))), 'utf8'));
-  const d = tl.housing.find(h => h.name === 'Hogwarts').decks.find(x => x.name === 'Erdgeschoss');
-  assert.strictEqual(d.rooms.length, 0); assert.strictEqual(d.image.w, 3840); assert.strictEqual(d.style, 'map');
-  const first = d.image.src;
-  // kleines Bild → Warnung; das alte große Bild wird gelöscht
-  const r2 = await mcp(TOK.admin, 'set_deck_image', { timeline: cp.json.id, housing: 'Hogwarts', deck: 'Erdgeschoss', data: PNG });
-  assert.match(JSON.stringify(r2), /Vorschaubild/);
-  assert.ok(!fs.existsSync(path.join(DATA, first)), 'altes Bild entfernt');
-  const c = await mcp(TOK.admin, 'clear_deck_rooms', { timeline: cp.json.id, housing: 'Hogwarts', deck: 'Kerker' });
-  assert.match(JSON.stringify(c), /deletedRooms/);
 });
